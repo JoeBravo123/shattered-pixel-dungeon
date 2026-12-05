@@ -40,40 +40,141 @@ jobs:
           assert 'appPackageName + ".apple"' in s
           s = s.replace('appPackageName + ".apple"', '"com.joebravo123.shpd.baseline"')
           s += '\nrobovm {\n    archs = "arm64"\n    iosSkipSigning = true\n}\n'
+          s += '''
+          tasks.register("stageIosNativeJars", Copy) {
+              from(configurations.runtimeClasspath.filter { it.name.endsWith(".jar") })
+              into(layout.buildDirectory.dir("ci-runtime-jars"))
+              duplicatesStrategy = DuplicatesStrategy.FAIL
+          }
+          '''
           p.write_text(s)
           PY
       - name: Compile and package
         run: |
           chmod +x gradlew
-          ./gradlew :ios:createIPA --no-daemon --stacktrace -Probovm.iosSkipSigning=true -Probovm.archs=arm64
-      - name: Verify IPA
+          ./gradlew :ios:createIPA :ios:stageIosNativeJars --no-daemon --stacktrace -Probovm.iosSkipSigning=true -Probovm.archs=arm64
+      - name: Repair and verify native framework closure
         run: |
           mkdir -p dist
           python3 - <<'PY'
-          import pathlib, shutil, zipfile, plistlib, subprocess, tempfile
-          ipas = list(pathlib.Path('ios/build').rglob('*.ipa'))
+          import pathlib, shutil, zipfile, plistlib, subprocess, tempfile, re, hashlib
+          P = pathlib.Path
+          def run(*args):
+              return subprocess.check_output([str(a) for a in args], text=True)
+          def check_device(binary):
+              archs = run('lipo', '-archs', binary).split()
+              assert archs == ['arm64'], (binary, archs)
+              loads = run('otool', '-l', binary)
+              platforms = re.findall(r'(?m)^\s*platform\s+(\S+)', loads)
+              assert (platforms and all(p.upper() in ('2', 'IOS') for p in platforms)) or (
+                  not platforms and 'LC_VERSION_MIN_IPHONEOS' in loads
+              ), (binary, platforms)
+          def dependencies(binary):
+              lines = run('otool', '-L', binary).splitlines()[1:]
+              return [line.strip().split(' (compatibility version', 1)[0] for line in lines if ' (compatibility version' in line]
+          ipas = list(P('ios/build').rglob('*.ipa'))
           assert len(ipas) == 1, ipas
-          out = pathlib.Path('dist/SHPD-4.0.3-iOS-arm64-unsigned.ipa')
-          shutil.copyfile(ipas[0], out)
-          with zipfile.ZipFile(out) as z:
-              assert z.testzip() is None
-              plists = [n for n in z.namelist() if n.startswith('Payload/') and n.count('/') == 2 and n.endswith('.app/Info.plist')]
-              assert len(plists) == 1, plists
-              p = plistlib.loads(z.read(plists[0]))
+          out = P('dist/SHPD-4.0.3-iOS-arm64-unsigned-r2.ipa').resolve()
+          with tempfile.TemporaryDirectory() as tmp:
+              tmp = P(tmp)
+              work = tmp / 'ipa'
+              work.mkdir()
+              subprocess.run(['ditto', '-x', '-k', str(ipas[0]), str(work)], check=True)
+              apps = list((work / 'Payload').glob('*.app'))
+              assert len(apps) == 1, apps
+              app = apps[0]
+              p = plistlib.loads((app / 'Info.plist').read_bytes())
               assert p['CFBundleShortVersionString'] == '4.0.3', p
               assert p['CFBundleIdentifier'] == 'com.joebravo123.shpd.baseline', p
-              exe = plists[0].rsplit('/', 1)[0] + '/' + p['CFBundleExecutable']
-              with tempfile.TemporaryDirectory() as tmp:
-                  path = pathlib.Path(tmp) / 'executable'
-                  path.write_bytes(z.read(exe))
-                  subprocess.run(['file', str(path)], check=True)
-                  archs = subprocess.check_output(['lipo', '-archs', str(path)], text=True).strip()
-                  assert archs == 'arm64', archs
+              exe = app / p['CFBundleExecutable']
+              fwdir = app / 'Frameworks'
+              fwdir.mkdir(exist_ok=True)
+              print('Original Frameworks:', sorted(x.name for x in fwdir.iterdir()), flush=True)
+              print('Original main dependencies:', dependencies(exe), flush=True)
+              candidates = tmp / 'native-jars'
+              candidates.mkdir()
+              for i, jar in enumerate(sorted(P('ios/build/ci-runtime-jars').glob('*.jar'))):
+                  with zipfile.ZipFile(jar) as z:
+                      if any(n.startswith('META-INF/robovm/ios/') and '.framework/' in n for n in z.namelist()):
+                          dest = candidates / (str(i) + '-' + jar.stem)
+                          dest.mkdir()
+                          subprocess.run(['ditto', '-x', '-k', str(jar), str(dest)], check=True)
+                          print('Native source:', jar.name, flush=True)
+              def embed(rel):
+                  match = re.fullmatch(r'([^/]+\.framework)/([^/]+)', rel)
+                  assert match, ('Unsupported missing dependency', rel)
+                  name, binname = match.groups()
+                  choices = []
+                  for xc in candidates.rglob('*.xcframework'):
+                      info = xc / 'Info.plist'
+                      if not info.is_file():
+                          continue
+                      for lib in plistlib.loads(info.read_bytes()).get('AvailableLibraries', []):
+                          if lib.get('SupportedPlatform') != 'ios' or lib.get('SupportedPlatformVariant') or 'arm64' not in lib.get('SupportedArchitectures', []):
+                              continue
+                          f = xc / lib['LibraryIdentifier'] / lib['LibraryPath']
+                          if f.name == name and (f / binname).is_file():
+                              choices.append(f)
+                  for f in candidates.rglob(name):
+                      if not any(a.suffix == '.xcframework' for a in f.parents) and (f / binname).is_file():
+                          try:
+                              check_device(f / binname)
+                          except (AssertionError, subprocess.CalledProcessError):
+                              continue
+                          choices.append(f)
+                  assert choices, ('No matching device framework in resolved runtime JARs', rel)
+                  hashes = {hashlib.sha256((f / binname).read_bytes()).hexdigest() for f in choices}
+                  assert len(hashes) == 1, ('Ambiguous framework binaries', rel, choices)
+                  dest = fwdir / name
+                  if dest.exists():
+                      shutil.rmtree(dest)
+                  subprocess.run(['ditto', str(choices[0]), str(dest)], check=True)
+                  (dest / binname).chmod(0o755)
+                  print('Embedded', rel, 'from', choices[0], flush=True)
+              def local_dependency(binary, dep):
+                  if dep.startswith(('/System/Library/', '/usr/lib/')):
+                      return None
+                  if dep.startswith('@rpath/'):
+                      rel = dep[len('@rpath/'):]
+                      dest = fwdir / rel
+                      if not dest.is_file():
+                          embed(rel)
+                      return dest
+                  if dep.startswith('@loader_path/'):
+                      return binary.parent / dep[len('@loader_path/'):]
+                  if dep.startswith('@executable_path/'):
+                      return app / dep[len('@executable_path/'):]
+                  raise AssertionError(('Unexpected non-system dependency', binary, dep))
+              todo = [exe]
+              seen = set()
+              while todo:
+                  binary = todo.pop()
+                  assert binary.is_file(), ('Missing binary', binary)
+                  resolved = binary.resolve()
+                  assert resolved.is_relative_to(app.resolve()), ('Dependency escapes bundle', resolved)
+                  if resolved in seen:
+                      continue
+                  seen.add(resolved)
+                  check_device(binary)
+                  for dep in dependencies(binary):
+                      child = local_dependency(binary, dep)
+                      if child is not None:
+                          assert child.is_file(), ('Unresolved dependency', binary, dep)
+                          todo.append(child)
+                  print('Verified dependency closure:', binary.relative_to(app), flush=True)
+              assert (fwdir / 'gdx-freetype.framework/gdx-freetype').is_file()
+              print('Final Frameworks:', sorted(x.name for x in fwdir.iterdir()), flush=True)
+              # The IPA is unsigned; the sideloading tool must sign all nested binaries.
+              subprocess.run(['ditto', '-c', '-k', str(work), str(out)], check=True)
+              with zipfile.ZipFile(out) as z:
+                  assert z.testzip() is None
+                  for binary in seen:
+                      assert binary.relative_to(work.resolve()).as_posix() in z.namelist(), binary
               print('Bundle:', p['CFBundleIdentifier'], 'Version:', p['CFBundleShortVersionString'], 'Minimum iOS:', p.get('MinimumOSVersion'))
           PY
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SHPD-4.0.3-iOS-unsigned
+          name: SHPD-4.0.3-iOS-unsigned-r2
           path: dist/
           if-no-files-found: error
