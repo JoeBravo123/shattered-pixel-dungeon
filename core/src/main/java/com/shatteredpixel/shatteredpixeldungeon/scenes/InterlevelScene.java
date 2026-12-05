@@ -475,7 +475,9 @@ public class InterlevelScene extends PixelScene {
 		}
 
 		if (InitialSeedPreview.progress > 0) {
-			String text = Enhancements.tr("种子分析 ", "Seed analysis ") + InitialSeedPreview.progress + "/25";
+			String text = InitialSeedPreview.vaultPhase
+					? Enhancements.tr("宝库预分析中", "Vault preview")
+					: Enhancements.tr("种子分析 ", "Seed analysis ") + InitialSeedPreview.progress + "/25";
 			if (!text.equals(loadingText.text())) loadingText.text(text);
 			loadingText.setPos(insets.left + Camera.main.width - insets.right - loadingText.width() - 12, loadingText.top());
 			dots = -1;

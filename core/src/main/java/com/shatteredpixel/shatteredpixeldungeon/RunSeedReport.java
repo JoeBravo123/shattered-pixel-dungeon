@@ -25,6 +25,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultMirror;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.AmbitiousImpRoom;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -52,7 +55,9 @@ public final class RunSeedReport {
 			for(Item item:heap.items) append(lines,item,heap.pos,heap.type.name());
 		}
 		for(Mob mob:level.mobs) {
-			if(mob instanceof Mimic) {
+			if(mob instanceof VaultMirror) {
+				append(lines,((VaultMirror)mob).reward,mob.pos,"VAULT_MIRROR");
+			} else if(mob instanceof Mimic) {
 				Mimic mimic=(Mimic)mob;
 				if(mimic.items!=null) for(Item item:mimic.items) append(lines,item,mob.pos,"MIMIC");
 			} else if(mob instanceof Statue) {
@@ -65,9 +70,27 @@ public final class RunSeedReport {
 			String cls=room.getClass().getName();
 			if(special(cls)) lines.add("R|"+cls+"|"+room.left+"|"+room.top);
 		}
+		if(Dungeon.branch==0 && hasImpRoom(level))
+			for(Item reward:Imp.Quest.rewardOptions) append(lines,reward,-1,"IMP");
 		Collections.sort(lines);
 		return lines.toArray(new String[0]);
 	}
+	public static boolean hasImpRoom(Level level) {
+		if(level instanceof RegularLevel) for(Room room:((RegularLevel)level).rooms())
+			if(room instanceof AmbitiousImpRoom) return true;
+		return false;
+	}
+	public static boolean hasImpRoom(String[] entries) {
+		if(entries!=null) for(String line:entries)
+			if(line.startsWith("R|"+PREFIX+"levels.rooms.quest.AmbitiousImpRoom|")) return true;
+		return false;
+	}
+	public static boolean hasCatalyst(String[] entries) {
+		if(entries!=null) for(String line:entries)
+			if(line.startsWith("I|"+PREFIX+"items.trinkets.TrinketCatalyst|")) return true;
+		return false;
+	}
+	private static boolean key(String cls) {return cls.startsWith(PREFIX+"items.keys.");}
 	private static boolean special(String cls) {return cls.contains(".secret.") || cls.contains(".special.") || cls.contains(".quest.");}
 	static void append(ArrayList<String> lines,Item item,int pos,String type) {
 		String effect="";
@@ -113,7 +136,10 @@ public final class RunSeedReport {
 		if(!Dungeon.levelHasBeenGenerated(depth,branch)) {
 			if(predicted==null) return Enhancements.tr("该层尚未生成。当前存档没有开局分析缓存。","Not generated. This run has no initial seed cache.");
 			StringBuilder preview=new StringBuilder(Enhancements.tr("开局种子预测（实际生成可能不同）","Initial seed prediction (actual generation may differ)"));
-			format(preview,predicted.getStringArray("entries"));
+			String[] entries=predicted.getStringArray("entries");
+			appendOverview(preview,depth,branch,entries);
+			format(preview,entries);
+			appendExtras(preview,depth,branch,entries);
 			return preview.toString();
 		}
 		String[] entries; int width; boolean initial=false; boolean saved=false;
@@ -134,25 +160,64 @@ public final class RunSeedReport {
 		StringBuilder out=new StringBuilder(initial?Enhancements.tr("初始生成快照","Initial generation snapshot"):
 			saved?Enhancements.tr("上次保存时的剩余地面物品（不含怪物掉落预览）","Last saved remaining ground items (no mob loot preview)"):
 			Enhancements.tr("当前剩余物品与容器（已拾取物品不会出现）","Current remaining items and containers (collected items omitted)"));
+		appendOverview(out,depth,branch,entries);
 		format(out,entries);
 		if(predicted!=null) {
 			String[] pred=predicted.getStringArray("entries");
 			if(pred!=null) {
 				ArrayList<String> rewards=new ArrayList<>();
-				for(String line:pred) if(line.contains("|-1|GHOST|") || line.contains("|-1|WANDMAKER|") || line.contains("|-1|IMP|")) rewards.add(line);
+				for(String line:pred) if((line.contains("|-1|GHOST|") || line.contains("|-1|WANDMAKER|") || line.contains("|-1|IMP|"))
+						&& !hasRewardSource(entries,line)) rewards.add(line);
 				if(!rewards.isEmpty()) {
 					section(out,Enhancements.tr("预测任务奖励","Predicted quest rewards"),rewards);
 				}
 			}
 		}
-		if(depth==1 && branch==0) {
-			String[] trinkets=InitialSeedPreview.trinkets();
-			if(trinkets!=null) {
-				section(out,Enhancements.tr("预测饰品选项","Predicted trinket choices"),java.util.Arrays.asList(trinkets));
-			}
-		}
+		appendExtras(out,depth,branch,entries);
 		return out.toString();
 	}
+	private static boolean hasRewardSource(String[] entries,String line) {
+		String[] v=line.split("\\|",-1);
+		if(v.length<4 || entries==null) return false;
+		for(String e:entries) {
+			String[] x=e.split("\\|",-1);
+			if(x.length>=4 && x[0].equals("I") && x[3].equals(v[3])) return true;
+		}
+		return false;
+	}
+	private static void appendOverview(StringBuilder out,int depth,int branch,String[] entries) {
+		if(branch!=0) return;
+		int imp=InitialSeedPreview.impFloor();
+		if(hasImpRoom(entries)) imp=depth;
+		if(imp>0) out.append("\n").append(Enhancements.tr("小恶魔任务：","Imp quest: floor ")).append(imp).append(Enhancements.tr("层（预测/已生成）"," (preview/generated)"));
+		int catalyst=InitialSeedPreview.catalystFloor();
+		if(hasCatalyst(entries)) catalyst=depth;
+		if(catalyst>0) out.append("\n").append(Enhancements.tr("魔能触媒：","Trinket catalyst: floor ")).append(catalyst).append(Enhancements.tr("层",""));
+	}
+	private static void appendExtras(StringBuilder out,int depth,int branch,String[] entries) {
+		if(branch!=0) return;
+		if(depth==1 || depth==InitialSeedPreview.catalystFloor() || hasCatalyst(entries)) {
+			String[] trinkets=InitialSeedPreview.trinkets();
+			if(trinkets!=null) section(out,Enhancements.tr("魔能触媒炼金产物（预测四选一）","Trinket catalyst products (four predicted choices)"),java.util.Arrays.asList(trinkets));
+			else if(hasCatalyst(entries)) out.append("\n\n").append(Enhancements.tr("魔能触媒炼金产物：本局没有预测缓存。","No cached trinket catalyst prediction."));
+		}
+		if(depth==InitialSeedPreview.impFloor() || hasImpRoom(entries)) {
+			Bundle vault=InitialSeedPreview.vault(depth);
+			out.append("\n\n_").append(Enhancements.tr("小恶魔宝库途中物品","Imp vault loot")).append("_");
+			if(vault==null) {
+				out.append("\n").append(Enhancements.tr("暂无宝库预分析数据（旧缓存需新开局；也可能分析未完成）。","No vault preview (start a new run for older caches; preview may also have failed)."));
+			} else {
+				out.append("\n").append(Enhancements.tr("按房间预测，实战可能不同；最终奖励已单列。","Predicted by room; actual loot may differ. Final rewards listed separately."));
+				for(int n=0;n<vault.getInt("count");n++) {
+					Bundle group=vault.getBundle("room_"+n);
+					String cls=group.getString("class");
+					String[] items=group.getStringArray("entries");
+					if(items!=null) section(out,cls.isEmpty()?Enhancements.tr("其他区域","Other area"):label(cls),java.util.Arrays.asList(items));
+				}
+			}
+		}
+	}
+
 	/** Presentation only: coordinates remain in the existing snapshot/cache schema. */
 	private static void format(StringBuilder out,String[] entries) {
 		if(entries==null || entries.length==0) {
@@ -168,7 +233,8 @@ public final class RunSeedReport {
 				(v[1].contains(".secret.")?secrets:rooms).add(line);
 			} else if((v.length==7 || v.length==8) && v[0].equals("I")) {
 				String cls=v[1];
-				if(v[3].equals("GHOST") || v[3].equals("WANDMAKER") || v[3].equals("IMP") || v[3].equals("FIRE"))
+				if(key(cls)) continue;
+				if(v[3].equals("GHOST") || v[3].equals("WANDMAKER") || v[3].equals("IMP") || v[3].equals("FIRE") || v[3].equals("VAULT_MIRROR"))
 					rewards.add(line);
 				else if(cls.startsWith(PREFIX+"items.weapon.") || cls.startsWith(PREFIX+"items.armor.")
 						|| cls.startsWith(PREFIX+"items.rings.") || cls.startsWith(PREFIX+"items.wands.")
@@ -189,9 +255,11 @@ public final class RunSeedReport {
 		section(out,Enhancements.tr("任务与特殊奖励","Quest and special rewards"),rewards);
 	}
 	private static void section(StringBuilder out,String title,java.util.List<String> lines) {
-		if(lines.isEmpty()) return;
+		ArrayList<String> visible=new ArrayList<>();
+		for(String line:lines) {String[] parts=line.split("\\|",-1); if(parts.length>=2 && !key(parts[1])) visible.add(line);}
+		if(visible.isEmpty()) return;
 		out.append("\n\n_").append(title).append("_");
-		for(String line:lines) {
+		for(String line:visible) {
 			String[] v=line.split("\\|",-1);
 			if((v.length==7 || v.length==8) && v[0].equals("I")) {
 				try {
@@ -218,7 +286,8 @@ public final class RunSeedReport {
 		switch(type) {
 			case "GHOST": return Enhancements.tr("[幽灵奖励]","[Ghost reward]");
 			case "WANDMAKER": return Enhancements.tr("[老杖匠奖励]","[Wandmaker reward]");
-			case "IMP": return Enhancements.tr("[小恶魔奖励]","[Imp reward]");
+			case "IMP": return Enhancements.tr("[小恶魔最终奖励]","[Imp final reward]");
+			case "VAULT_MIRROR": return Enhancements.tr("[宝库镜像奖励]","[Vault mirror reward]");
 			case "TRINKET": return Enhancements.tr("[饰品]","[Trinket]");
 			case "FIRE": return Enhancements.tr("[献祭奖励]","[Sacrifice reward]");
 			case "CHEST": return Enhancements.tr("[宝箱]","[Chest]");

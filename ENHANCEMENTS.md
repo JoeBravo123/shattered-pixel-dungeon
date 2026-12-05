@@ -42,3 +42,8 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Seed report: omit item and room coordinates from display only; retain snapshot/cache format. Reuse the toolkit room translation tables, group equipment/consumables/other items/rooms/rewards, preserve prediction labels, and size the scroll window to content with a screen-height cap. Native arrow icons and a current-floor button.
 - Map: pure black exterior, render plain wall/decorated wall only where adjacent to non-wall visible terrain, keep doors, hazards, loot and hero markers. No change to terrain or exploration flags.
 - HUD: right-side vertical icon stack, same opacity and touch area, collapse hidden rows. No game generation or save changes. Runtime verification pending.
+
+## E3 R4 — Imp vault and trinket catalyst
+- Show predicted Imp quest and catalyst floor in mainline reports; actual current floor records take precedence locally. Capture final Imp rewards at actual room generation, not just in the cache. Avoid duplicating predicted rewards when actual entries exist.
+- Generate the vault only in a second pre-run replay, after the mainline result is complete. Restore mutable vault solution arrays and room list; exclude final reward object identities from room loot, include mirror reward. Separate optional cache data; vault failure retains mainline. Existing format 3 reads still work; old runs require new game for vault data. Preview is speculative, especially unseeded consumable shuffle and gameplay-dependent loot. No active-run simulation.
+- Show catalyst options on floor 1 and the floor containing the catalyst; hide items.keys.* in all report sections, not in game data. No change to game rules or save schema. Runtime verification pending.
