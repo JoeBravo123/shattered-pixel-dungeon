@@ -1,0 +1,79 @@
+name: Build iOS baseline IPA
+on:
+  push:
+    branches: [ios-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Environment
+        run: |
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          java -version
+      - name: Configure standalone iOS build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('settings.gradle')
+          s = p.read_text()
+          assert "include ':android'" in s
+          p.write_text(s.replace("include ':android'", "// Android excluded for iOS CI"))
+          p = Path('build.gradle')
+          s = p.read_text()
+          import re
+          s, n = re.subn(r"(?m)^\s*classpath 'com\.android\.tools\.build:gradle:[^']+'\s*$", "", s)
+          assert n == 1
+          p.write_text(s)
+          p = Path('ios/build.gradle')
+          s = p.read_text()
+          assert 'appPackageName + ".apple"' in s
+          s = s.replace('appPackageName + ".apple"', '"com.joebravo123.shpd.baseline"')
+          s += '\nrobovm {\n    archs = "arm64"\n    iosSkipSigning = true\n}\n'
+          p.write_text(s)
+          PY
+      - name: Compile and package
+        run: |
+          chmod +x gradlew
+          ./gradlew :ios:createIPA --no-daemon --stacktrace -Probovm.iosSkipSigning=true -Probovm.archs=arm64
+      - name: Verify IPA
+        run: |
+          mkdir -p dist
+          python3 - <<'PY'
+          import pathlib, shutil, zipfile, plistlib, subprocess, tempfile
+          ipas = list(pathlib.Path('ios/build').rglob('*.ipa'))
+          assert len(ipas) == 1, ipas
+          out = pathlib.Path('dist/SHPD-4.0.3-iOS-arm64-unsigned.ipa')
+          shutil.copyfile(ipas[0], out)
+          with zipfile.ZipFile(out) as z:
+              assert z.testzip() is None
+              plists = [n for n in z.namelist() if n.startswith('Payload/') and n.count('/') == 2 and n.endswith('.app/Info.plist')]
+              assert len(plists) == 1, plists
+              p = plistlib.loads(z.read(plists[0]))
+              assert p['CFBundleShortVersionString'] == '4.0.3', p
+              assert p['CFBundleIdentifier'] == 'com.joebravo123.shpd.baseline', p
+              exe = plists[0].rsplit('/', 1)[0] + '/' + p['CFBundleExecutable']
+              with tempfile.TemporaryDirectory() as tmp:
+                  path = pathlib.Path(tmp) / 'executable'
+                  path.write_bytes(z.read(exe))
+                  subprocess.run(['file', str(path)], check=True)
+                  archs = subprocess.check_output(['lipo', '-archs', str(path)], text=True).strip()
+                  assert archs == 'arm64', archs
+              print('Bundle:', p['CFBundleIdentifier'], 'Version:', p['CFBundleShortVersionString'], 'Minimum iOS:', p.get('MinimumOSVersion'))
+          PY
+          shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHPD-4.0.3-iOS-unsigned
+          path: dist/
+          if-no-files-found: error
