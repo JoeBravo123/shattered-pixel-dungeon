@@ -160,7 +160,7 @@ public final class RunSeedReport {
 					String name=label(v[1]);
 					if(v.length==8 && !v[7].isEmpty()) {
 						String effectKey=v[7].startsWith(PREFIX)?v[7].substring(PREFIX.length()):v[7];
-						String enchanted=Messages.get(effectKey+".name",name);
+						String enchanted=Messages.get(effectKey+".name",(Object) name);
 						if(!Messages.NO_TEXT_FOUND.equals(enchanted)) name=enchanted;
 						else name += " ["+label(v[7])+"]";
 					}
