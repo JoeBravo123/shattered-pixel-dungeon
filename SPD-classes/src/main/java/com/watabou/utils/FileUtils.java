@@ -33,6 +33,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 public class FileUtils {
+	private static final ThreadLocal<Boolean> previewReadOnly = new ThreadLocal<>();
+	public static void beginPreviewReadOnly() { previewReadOnly.set(true); }
+	public static void endPreviewReadOnly() { previewReadOnly.remove(); }
+	private static void checkPreviewWrite() {
+		if (Boolean.TRUE.equals(previewReadOnly.get()))
+			throw new IllegalStateException("File mutation during seed preview");
+	}
 	
 	// Helper methods for setting/using a default base path and file address mode
 	
@@ -77,6 +84,7 @@ public class FileUtils {
 	}
 
 	public static boolean cleanTempFiles( String dirName ){
+		checkPreviewWrite();
 		FileHandle dir = getFileHandle(dirName);
 		boolean foundTemp = false;
 		for (FileHandle file : dir.list()){
@@ -133,12 +141,14 @@ public class FileUtils {
 	}
 	
 	public static boolean deleteFile( String name ){
+		checkPreviewWrite();
 		return getFileHandle( name ).delete();
 	}
 
 	//replaces a file with junk data, for as many bytes as given
 	//This is helpful as some cloud sync systems do not persist deleted, empty, or zeroed files
 	public static void overwriteFile( String name, int bytes ){
+		checkPreviewWrite();
 		byte[] data = new byte[bytes];
 		Arrays.fill(data, (byte)1);
 		getFileHandle( name ).writeBytes(data, false);
@@ -152,6 +162,7 @@ public class FileUtils {
 	}
 	
 	public static boolean deleteDir( String name ){
+		checkPreviewWrite();
 		FileHandle dir = getFileHandle( name );
 		
 		if (dir == null || !dir.isDirectory()){
@@ -198,6 +209,7 @@ public class FileUtils {
 	
 	//only works for base path
 	public static void bundleToFile( String fileName, Bundle bundle ) throws IOException{
+		checkPreviewWrite();
 		try {
 			FileHandle file = getFileHandle(fileName);
 

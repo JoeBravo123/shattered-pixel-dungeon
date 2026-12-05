@@ -211,6 +211,7 @@ public class Dungeon {
 	public static boolean dailyReplay;
 	public static String customSeedText = "";
 	public static long seed;
+	public static long seedPreviewId;
 	public static long lastPlayed;
 
 	//we initialize the seed separately so that things like interlevelscene can access it early
@@ -396,7 +397,7 @@ public class Dungeon {
 		Statistics.qualifiedForBossRemainsBadge = false;
 		
 		level.create();
-		if (Enhancements.Feature.SEED_REPORT.enabled() && !daily && !dailyReplay) {
+		if (Enhancements.Feature.SEED_REPORT.enabled() && !daily && !dailyReplay && !InitialSeedPreview.simulating()) {
 			try { level.enhancementSeedSnapshot = RunSeedReport.capture(level); }
 			catch (RuntimeException e) { ShatteredPixelDungeon.reportException(e); }
 		}
@@ -626,12 +627,14 @@ public class Dungeon {
 	private static final String BADGES		= "badges";
 	
 	public static void saveGame( int save ) {
+		if (InitialSeedPreview.simulating()) throw new IllegalStateException("Unexpected game save during seed preview");
 		try {
 			Bundle bundle = new Bundle();
 
 			bundle.put( INIT_VER, initialVersion );
 			bundle.put( VERSION, version = Game.versionCode );
 			bundle.put( SEED, seed );
+			if (seedPreviewId != 0) bundle.put("enhancement_seed_preview_id", seedPreviewId);
 			bundle.put( CUSTOM_SEED, customSeedText );
 			bundle.put( DAILY, daily );
 			bundle.put( DAILY_REPLAY, dailyReplay );
@@ -701,6 +704,7 @@ public class Dungeon {
 	}
 	
 	public static void saveLevel( int save ) throws IOException {
+		if (InitialSeedPreview.simulating()) throw new IllegalStateException("Unexpected game save during seed preview");
 		Bundle bundle = new Bundle();
 		bundle.put( LEVEL, level );
 		
@@ -708,6 +712,7 @@ public class Dungeon {
 	}
 	
 	public static void saveAll() throws IOException {
+		if (InitialSeedPreview.simulating()) throw new IllegalStateException("Unexpected game save during seed preview");
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			
 			Actor.fixTime();
@@ -732,6 +737,7 @@ public class Dungeon {
 		version = bundle.getInt( VERSION );
 
 		seed = bundle.contains( SEED ) ? bundle.getLong( SEED ) : DungeonSeed.randomSeed();
+		seedPreviewId = bundle.contains("enhancement_seed_preview_id") ? bundle.getLong("enhancement_seed_preview_id") : 0;
 		customSeedText = bundle.getString( CUSTOM_SEED );
 		daily = bundle.getBoolean( DAILY );
 		dailyReplay = bundle.getBoolean( DAILY_REPLAY );
@@ -844,6 +850,7 @@ public class Dungeon {
 	}
 	
 	public static void deleteGame( int save, boolean deleteLevels ) {
+		if (InitialSeedPreview.simulating()) throw new IllegalStateException("Unexpected game save during seed preview");
 
 		if (deleteLevels) {
 			String folder = GamesInProgress.gameFolder(save);

@@ -303,6 +303,7 @@ public enum Bestiary {
 	}
 
 	public static void setSeen(Class<?> cls){
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 		if (classConversions.containsKey(cls)){
 			cls = classConversions.get(cls);
 		}
@@ -332,6 +333,7 @@ public enum Bestiary {
 	}
 
 	public static void countEncounters(Class<?> cls, int encounters){
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 		if (skipCountingEncounters){
 			return;
 		}

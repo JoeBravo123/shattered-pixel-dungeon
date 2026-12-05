@@ -64,6 +64,7 @@ public enum Document {
 	private LinkedHashMap<String, Integer> pagesStates = new LinkedHashMap<>();
 	
 	public boolean findPage( String page ) {
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return false;
 		if (pagesStates.containsKey(page) && pagesStates.get(page) == NOT_FOUND){
 			pagesStates.put(page, FOUND);
 			Journal.saveNeeded = true;
@@ -78,6 +79,7 @@ public enum Document {
 	}
 
 	public boolean deletePage( String page ){
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return false;
 		if (pagesStates.containsKey(page) && pagesStates.get(page) != NOT_FOUND){
 			pagesStates.put(page, NOT_FOUND);
 			Journal.saveNeeded = true;
@@ -91,6 +93,7 @@ public enum Document {
 	}
 
 	public boolean unreadPage( String page ){
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return false;
 		if (pagesStates.containsKey(page) && pagesStates.get(page) == READ){
 			pagesStates.put(page, FOUND);
 			Journal.saveNeeded = true;
@@ -130,6 +133,7 @@ public enum Document {
 	}
 
 	public boolean readPage( String page ) {
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return false;
 		if (pagesStates.containsKey(page)){
 			pagesStates.put(page, READ);
 			Journal.saveNeeded = true;

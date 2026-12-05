@@ -329,6 +329,7 @@ public class Badges {
 	}
 
 	public static void saveGlobal(boolean force) {
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 		if (saveNeeded || force) {
 			
 			Bundle bundle = new Bundle();
@@ -1176,6 +1177,7 @@ public class Badges {
 	}
 	
 	private static void displayBadge( Badge badge ) {
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 
 		if (badge == null || (badge.type != BadgeType.JOURNAL && !Dungeon.customSeedText.isEmpty())) {
 			return;
@@ -1208,12 +1210,14 @@ public class Badges {
 	}
 	
 	public static void disown( Badge badge ) {
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 		loadGlobal();
 		global.remove( badge );
 		saveNeeded = true;
 	}
 	
 	public static void unlock( Badge badge ){
+		if (com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview.simulating()) return;
 		if (!isUnlocked(badge) && (badge.type == BadgeType.JOURNAL || Dungeon.customSeedText.isEmpty())){
 			global.add( badge );
 			saveNeeded = true;

@@ -35,21 +35,43 @@ public class Random {
 	//top of the stack is what is currently being used to generate new numbers.
 	//the base generator is always created with no seed, and cannot be popped.
 	private static ArrayDeque<java.util.Random> generators;
+	private static final ThreadLocal<Long> previewSeed = new ThreadLocal<>();
+	private static final ThreadLocal<ArrayDeque<java.util.Random>> previewGenerators = new ThreadLocal<>();
+	private static ArrayDeque<java.util.Random> currentGenerators() {
+		ArrayDeque<java.util.Random> local = previewGenerators.get();
+		return local == null ? generators : local;
+	}
+	public static synchronized void beginPreview(long seed) {
+		if (previewSeed.get() != null) throw new IllegalStateException("Nested preview RNG scope");
+		previewSeed.set(seed);
+		resetGenerators();
+	}
+	public static synchronized void endPreview() {
+		previewGenerators.remove();
+		previewSeed.remove();
+	}
 	static {
 		resetGenerators();
 	}
 
 	public static synchronized void resetGenerators(){
-		generators = new ArrayDeque<>();
-		generators.push(new java.util.Random());
+		Long seed = previewSeed.get();
+		if (seed != null) {
+			ArrayDeque<java.util.Random> local = new ArrayDeque<>();
+			local.push(new java.util.Random(scrambleSeed(seed)));
+			previewGenerators.set(local);
+		} else {
+			generators = new ArrayDeque<>();
+			generators.push(new java.util.Random());
+		}
 	}
 
 	public static synchronized void pushGenerator(){
-		generators.push( new java.util.Random() );
+		currentGenerators().push( new java.util.Random() );
 	}
 
 	public static synchronized void pushGenerator( long seed ){
-		generators.push( new java.util.Random( scrambleSeed(seed) ) );
+		currentGenerators().push( new java.util.Random( scrambleSeed(seed) ) );
 	}
 
 	//scrambles a given seed, this helps eliminate patterns between the outputs of similar seeds
@@ -66,10 +88,10 @@ public class Random {
 	}
 
 	public static synchronized void popGenerator(){
-		if (generators.size() == 1){
+		if (currentGenerators().size() == 1){
 			Game.reportException( new RuntimeException("tried to pop the last random number generator!"));
 		} else {
-			generators.pop();
+			currentGenerators().pop();
 		}
 	}
 
@@ -79,8 +101,8 @@ public class Random {
 	}
 
 	public static synchronized float Float( boolean useGeneratorStack ) {
-		if (useGeneratorStack)  return generators.peekFirst().nextFloat();
-		else                    return generators.peekLast().nextFloat();
+		if (useGeneratorStack)  return currentGenerators().peekFirst().nextFloat();
+		else                    return currentGenerators().peekLast().nextFloat();
 	}
 
 	//returns a uniformly distributed float in the range [0, max)
@@ -106,8 +128,8 @@ public class Random {
 	//returns a uniformly distributed int in the range [-2^31, 2^31)
 	//can either use the current generator in the stack, or force the first generator (pure random)
 	public static synchronized int Int( boolean useGeneratorStack ) {
-		if (useGeneratorStack)  return generators.peekFirst().nextInt();
-		else                    return generators.peekLast().nextInt();
+		if (useGeneratorStack)  return currentGenerators().peekFirst().nextInt();
+		else                    return currentGenerators().peekLast().nextInt();
 	}
 
 	//returns a uniformly distributed int in the range [0, max)
@@ -119,8 +141,8 @@ public class Random {
 	//can either use the current generator in the stack, or force the first generator (pure random)
 	public static synchronized int Int( int max, boolean useGeneratorStack ) {
 		if (max <= 0)                   return 0;
-		else if (useGeneratorStack)     return generators.peekFirst().nextInt(max);
-		else                            return generators.peekLast().nextInt(max);
+		else if (useGeneratorStack)     return currentGenerators().peekFirst().nextInt(max);
+		else                            return currentGenerators().peekLast().nextInt(max);
 	}
 
 	//returns a uniformly distributed int in the range [min, max)
@@ -158,8 +180,8 @@ public class Random {
 	//returns a uniformly distributed long in the range [-2^63, 2^63)
 	//can either use the current generator in the stack, or force the first generator (pure random)
 	public static synchronized long Long( boolean useGeneratorStack ) {
-		if (useGeneratorStack)  return generators.peekFirst().nextLong();
-		else                    return generators.peekLast().nextLong();
+		if (useGeneratorStack)  return currentGenerators().peekFirst().nextLong();
+		else                    return currentGenerators().peekLast().nextLong();
 	}
 
 	//returns a mostly uniformly distributed long in the range [0, max)
@@ -254,7 +276,7 @@ public class Random {
 	}
 
 	public synchronized static<T> void shuffle( List<?extends T> list){
-		Collections.shuffle(list, generators.peek());
+		Collections.shuffle(list, currentGenerators().peek());
 	}
 
 	public static void shuffle( int[] array ) {

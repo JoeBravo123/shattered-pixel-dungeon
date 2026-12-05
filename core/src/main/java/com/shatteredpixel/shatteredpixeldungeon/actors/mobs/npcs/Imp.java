@@ -221,6 +221,9 @@ public class Imp extends NPC {
 		private static int score; //Not the score used in rankings! This score has no penalty applied
 		
 		public static void reset() {
+			rewardOptions.clear();
+			oldQuest = false;
+			alternative = false;
 			spawned = false;
 			given = false;
 			completed = false;

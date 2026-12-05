@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -472,7 +474,12 @@ public class InterlevelScene extends PixelScene {
 			waitingTime += Game.elapsed;
 		}
 
-		if (mode != Mode.FALL && dots != Math.ceil(waitingTime / ((2*fadeTime)/3f))) {
+		if (InitialSeedPreview.progress > 0) {
+			String text = Enhancements.tr("种子分析 ", "Seed analysis ") + InitialSeedPreview.progress + "/25";
+			if (!text.equals(loadingText.text())) loadingText.text(text);
+			loadingText.setPos(insets.left + Camera.main.width - insets.right - loadingText.width() - 12, loadingText.top());
+			dots = -1;
+		} else if (mode != Mode.FALL && dots != Math.ceil(waitingTime / ((2*fadeTime)/3f))) {
 			String text = Messages.get(Mode.class, mode.name());
 			dots = (int)Math.ceil(waitingTime / ((2*fadeTime)/3f))%3;
 			switch (dots){
@@ -575,7 +582,7 @@ public class InterlevelScene extends PixelScene {
 				} );
 				thread = null;
 				error = null;
-			} else if (thread != null && (int)waitingTime == 10){
+			} else if (thread != null && InitialSeedPreview.progress == 0 && (int)waitingTime == 10){
 				waitingTime = 11f;
 				String s = "";
 				for (StackTraceElement t : thread.getStackTrace()){
@@ -623,6 +630,7 @@ public class InterlevelScene extends PixelScene {
 
 		if (Dungeon.hero == null) {
 			Mob.clearHeldAllies();
+			InitialSeedPreview.prepareNewRun();
 			Dungeon.init();
 			GameLog.wipe();
 

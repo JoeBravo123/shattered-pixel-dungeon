@@ -63,6 +63,7 @@ public class SacrificialFire extends Blob {
 	private int bonusSpawns = 3;
 
 	private Item prize;
+	public Item previewPrize() { return prize; }
 
 	@Override
 	public Notes.Landmark landmark() {
