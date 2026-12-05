@@ -26,6 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnhancementMap;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRunSeedReport;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 
 /** Read-only, opt-in helpers. Never identify items, advance RNG, or mutate a level. */
 public final class Enhancements {
@@ -64,7 +67,17 @@ public final class Enhancements {
 
 	public static boolean readyForPreview() {
 		return inAdventure() && Dungeon.hero.isAlive() && Dungeon.hero.ready
-				&& !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.processing();
+				&& com.shatteredpixel.shatteredpixeldungeon.actors.Actor.idleOrCurrent(Dungeon.hero);
+	}
+
+	/** Shared entry point for HUD and settings; rejected taps must have feedback. */
+	public static void openPreview(boolean seedReport) {
+		if (!(seedReport ? active(Feature.SEED_REPORT) : mapAvailable())) return;
+		if (!readyForPreview()) {
+			GameScene.show(new WndMessage(tr("请等角色行动结束后再查看。", "Wait for your turn before opening the preview.")));
+			return;
+		}
+		GameScene.show(seedReport ? new WndRunSeedReport() : new WndEnhancementMap());
 	}
 
 	public static boolean mapAvailable() {

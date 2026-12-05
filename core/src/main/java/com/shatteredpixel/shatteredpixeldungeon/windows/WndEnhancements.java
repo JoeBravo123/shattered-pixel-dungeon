@@ -23,7 +23,6 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements.Feature;
-import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
@@ -70,7 +69,7 @@ public class WndEnhancements extends Window {
 		if (Enhancements.inAdventure()) {
 			mapButton = new RedButton(Enhancements.tr("查看本层地图", "Current floor map")) {
 				@Override protected void onClick() {
-					if (Enhancements.mapAvailable() && Enhancements.readyForPreview()) ShatteredPixelDungeon.scene().addToFront(new WndEnhancementMap());
+					Enhancements.openPreview(false);
 				}
 			};
 			mapButton.setRect(0, y + 2, w, 16);
@@ -78,7 +77,7 @@ public class WndEnhancements extends Window {
 			y = mapButton.bottom() + 1;
 			seedButton = new RedButton(Enhancements.tr("查看本局种子", "Current run seed")) {
 				@Override protected void onClick() {
-					if (Enhancements.active(Feature.SEED_REPORT) && Enhancements.readyForPreview()) ShatteredPixelDungeon.scene().addToFront(new WndRunSeedReport());
+					Enhancements.openPreview(true);
 				}
 			};
 			seedButton.setRect(0,y+2,w,16); add(seedButton);

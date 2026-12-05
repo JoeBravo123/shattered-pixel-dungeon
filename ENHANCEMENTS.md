@@ -32,3 +32,8 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Thread-local RNG stack, guarded FileUtils writes, journal/badge mutation guards, explicit Imp reset and actor/hero/level cleanup. Normal initialization follows. Best-effort isolation; not yet proof of all static-state cleanup. Budget checked between floors only.
 - Per-slot independent cache validated by run token, game version, seed, class and challenges. Partial results not published. Old saves without cache show actual data. Actual floor snapshots override prediction; quest and trinket estimates labelled. Future results may diverge with gameplay-dependent or unseeded generation. Vault layout not implemented.
 - Required runtime tests: fixed seed parity with enabled/disabled, global journal/badge and other-slot preservation, failed preview fallback, restart/cache reload, floor navigation and comparison to actual generation, iOS startup time. Not yet verified.
+
+## E3 R2 — HUD preview interaction
+- Fix the invalid `!Actor.processing()` gate. The scheduler retains the hero as current while awaiting input; permit the ready, living hero when the current actor is null or the hero. Other turns show a message using the normal GameScene window path.
+- Both HUD and settings use a shared opener. Native scroll/seed icons replace red text buttons, at 65% resting opacity and 100% on press, with 18x18 input targets. Hidden icons disable and reset their pointer areas. Reserve the enemy indicator row. No seed cache format or generation changes.
+- Verify at idle (both shortcuts and settings), while moving, after toggles, with an enemy indicator, and in portrait/landscape. Runtime touch tests not yet executed.

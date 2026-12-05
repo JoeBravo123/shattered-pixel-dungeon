@@ -25,8 +25,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnhancementMap;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndRunSeedReport;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -71,7 +69,7 @@ public class MenuPane extends Component {
 	private NinePatch versionOverflowBG;
 
 	private DangerIndicator danger;
-	private RedButton mapShortcut, seedShortcut;
+	private PreviewShortcut mapShortcut, seedShortcut;
 
 	public static final int WIDTH = 31;
 
@@ -154,17 +152,9 @@ public class MenuPane extends Component {
 		danger = new DangerIndicator();
 		add( danger );
 
-		mapShortcut = new RedButton(Enhancements.tr("地图", "Map"), 6) {
-			@Override protected void onClick() {
-				if (Enhancements.mapAvailable() && Enhancements.readyForPreview()) GameScene.show(new WndEnhancementMap());
-			}
-		};
+		mapShortcut = new PreviewShortcut(Icons.SCROLL_GREY, false);
 		add(mapShortcut);
-		seedShortcut = new RedButton(Enhancements.tr("种子", "Seed"), 6) {
-			@Override protected void onClick() {
-				if (Enhancements.active(Enhancements.Feature.SEED_REPORT) && Enhancements.readyForPreview()) GameScene.show(new WndRunSeedReport());
-			}
-		};
+		seedShortcut = new PreviewShortcut(Icons.SEED, true);
 		add(seedShortcut);
 
 		add( pickedUp = new Toolbar.PickedUpItem());
@@ -229,19 +219,17 @@ public class MenuPane extends Component {
 		layoutEnhancementShortcuts();
 	}
 
+	// Compact icon-only HUD row below the menu, leaving space for the enemy indicator.
+	// Keep 18x18 touch targets even though the visible icons are only about 12px.
 	private void layoutEnhancementShortcuts() {
 		boolean map = Enhancements.mapAvailable();
 		boolean seed = Enhancements.active(Enhancements.Feature.SEED_REPORT);
-		mapShortcut.visible = mapShortcut.active = map;
-		seedShortcut.visible = seedShortcut.active = seed;
-		float top = y + bg.height + DangerIndicator.HEIGHT + 3;
-		if (map && seed) {
-			mapShortcut.setRect(x, top, WIDTH, 14);
-			seedShortcut.setRect(x, top+15, WIDTH, 14);
-		} else {
-			mapShortcut.setRect(x, top, WIDTH, 14);
-			seedShortcut.setRect(x, top, WIDTH, 14);
-		}
+		mapShortcut.setShown(map);
+		seedShortcut.setShown(seed);
+		float top = y + bg.height + DangerIndicator.HEIGHT + 2;
+		float right = x + WIDTH;
+		seedShortcut.setRect(right-18, top, 18, 18);
+		mapShortcut.setRect(right-(seed ? 37 : 18), top, 18, 18);
 	}
 
 	@Override public void update() {
@@ -249,6 +237,44 @@ public class MenuPane extends Component {
 		boolean map = Enhancements.mapAvailable();
 		boolean seed = Enhancements.active(Enhancements.Feature.SEED_REPORT);
 		if (map != mapShortcut.visible || seed != seedShortcut.visible) layoutEnhancementShortcuts();
+	}
+
+	private static final class PreviewShortcut extends IconButton {
+		private final boolean seed;
+		private static final float OPACITY = 0.65f;
+
+		PreviewShortcut(Icons symbol, boolean seed) {
+			super(Icons.get(symbol));
+			this.seed = seed;
+			float scale = Math.min(1f, 12f / Math.max(icon.width(), icon.height()));
+			icon.scale.set(scale);
+			icon.alpha(OPACITY);
+		}
+
+		void setShown(boolean shown) {
+			visible = active = shown;
+			hotArea.active = shown;
+			if (!shown) hotArea.reset();
+		}
+
+		@Override protected void onPointerDown() {
+			super.onPointerDown();
+			icon.alpha(1f);
+		}
+
+		@Override protected void onPointerUp() {
+			super.onPointerUp();
+			icon.alpha(OPACITY);
+		}
+
+		@Override protected String hoverText() {
+			return seed ? Enhancements.tr("本局种子分析", "Current run seed")
+					: Enhancements.tr("本层地图", "Floor map");
+		}
+
+		@Override protected void onClick() {
+			Enhancements.openPreview(seed);
+		}
 	}
 
 	public void pickup(Item item, int cell) {

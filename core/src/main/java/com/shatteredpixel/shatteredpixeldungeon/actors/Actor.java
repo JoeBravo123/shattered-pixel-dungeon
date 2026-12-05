@@ -255,6 +255,12 @@ public abstract class Actor implements Bundlable {
 		return current != null;
 	}
 
+	/** The scheduler retains its current actor while waiting for player input. */
+	public static boolean idleOrCurrent(Actor actor) {
+		Actor acting = current;
+		return acting == null || acting == actor;
+	}
+
 	public static int curActorPriority() {
 		return current != null ? current.actPriority() : HERO_PRIO;
 	}
