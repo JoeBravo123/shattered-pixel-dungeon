@@ -24,6 +24,9 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnhancementMap;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRunSeedReport;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -68,6 +71,7 @@ public class MenuPane extends Component {
 	private NinePatch versionOverflowBG;
 
 	private DangerIndicator danger;
+	private RedButton mapShortcut, seedShortcut;
 
 	public static final int WIDTH = 31;
 
@@ -150,6 +154,19 @@ public class MenuPane extends Component {
 		danger = new DangerIndicator();
 		add( danger );
 
+		mapShortcut = new RedButton(Enhancements.tr("地图", "Map"), 6) {
+			@Override protected void onClick() {
+				if (Enhancements.mapAvailable() && Enhancements.readyForPreview()) GameScene.show(new WndEnhancementMap());
+			}
+		};
+		add(mapShortcut);
+		seedShortcut = new RedButton(Enhancements.tr("种子", "Seed"), 6) {
+			@Override protected void onClick() {
+				if (Enhancements.active(Enhancements.Feature.SEED_REPORT) && Enhancements.readyForPreview()) GameScene.show(new WndRunSeedReport());
+			}
+		};
+		add(seedShortcut);
+
 		add( pickedUp = new Toolbar.PickedUpItem());
 	}
 
@@ -209,6 +226,29 @@ public class MenuPane extends Component {
 
 		danger.setPos( x + WIDTH - danger.width(), y + bg.height + 1 );
 		danger.setSize( camera.width - danger.width(), danger.height());
+		layoutEnhancementShortcuts();
+	}
+
+	private void layoutEnhancementShortcuts() {
+		boolean map = Enhancements.mapAvailable();
+		boolean seed = Enhancements.active(Enhancements.Feature.SEED_REPORT);
+		mapShortcut.visible = mapShortcut.active = map;
+		seedShortcut.visible = seedShortcut.active = seed;
+		float top = y + bg.height + DangerIndicator.HEIGHT + 3;
+		if (map && seed) {
+			mapShortcut.setRect(x, top, WIDTH, 14);
+			seedShortcut.setRect(x, top+15, WIDTH, 14);
+		} else {
+			mapShortcut.setRect(x, top, WIDTH, 14);
+			seedShortcut.setRect(x, top, WIDTH, 14);
+		}
+	}
+
+	@Override public void update() {
+		super.update();
+		boolean map = Enhancements.mapAvailable();
+		boolean seed = Enhancements.active(Enhancements.Feature.SEED_REPORT);
+		if (map != mapShortcut.visible || seed != seedShortcut.visible) layoutEnhancementShortcuts();
 	}
 
 	public void pickup(Item item, int cell) {

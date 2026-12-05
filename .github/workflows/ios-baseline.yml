@@ -74,7 +74,7 @@ jobs:
               return [line.strip().split(' (compatibility version', 1)[0] for line in lines if ' (compatibility version' in line]
           ipas = list(P('ios/build').rglob('*.ipa'))
           assert len(ipas) == 1, ipas
-          out = P('dist/SHPD-4.0.3-iOS-enhanced-e1-arm64-unsigned.ipa').resolve()
+          out = P('dist/SHPD-4.0.3-iOS-enhanced-e2-arm64-unsigned.ipa').resolve()
           with tempfile.TemporaryDirectory() as tmp:
               tmp = P(tmp)
               work = tmp / 'ipa'
@@ -175,6 +175,6 @@ jobs:
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SHPD-4.0.3-iOS-enhanced-e1
+          name: SHPD-4.0.3-iOS-enhanced-e2
           path: dist/
           if-no-files-found: error

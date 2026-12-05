@@ -152,6 +152,8 @@ public abstract class Level implements Bundlable {
 	public int version;
 	
 	public int[] map;
+	// Optional backward-compatible record; absent in unmodified and older saves.
+	public String[] enhancementSeedSnapshot;
 	public boolean[] visited;
 	public boolean[] mapped;
 	public boolean[] discoverable;
@@ -378,6 +380,7 @@ public abstract class Level implements Bundlable {
 		}
 
 		setSize( bundle.getInt(WIDTH), bundle.getInt(HEIGHT));
+		enhancementSeedSnapshot = bundle.contains("enhancement_seed_snapshot") ? bundle.getStringArray("enhancement_seed_snapshot") : null;
 		
 		mobs = new HashSet<>();
 		heaps = new SparseArray<>();
@@ -488,6 +491,7 @@ public abstract class Level implements Bundlable {
 		bundle.put( WIDTH, width );
 		bundle.put( HEIGHT, height );
 		bundle.put( MAP, map );
+		if (enhancementSeedSnapshot != null) bundle.put("enhancement_seed_snapshot",enhancementSeedSnapshot);
 		bundle.put( VISITED, visited );
 		bundle.put( MAPPED, mapped );
 		bundle.put( TRANSITIONS, transitions );

@@ -20,3 +20,9 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Check portrait/landscape title, settings, floor map, back button; close and re-open game.
 - Verify all helpers are disabled in daily/replay.
 - Verify existing 4.0.3 container saves are retained; back up first.
+
+## E2
+- Two visible shortcuts under the game menu, enabled only for the corresponding preferences; wait for hero-ready state.
+- Map uses original flat terrain tiles, doors, stairs, trap and heap sprites. Separate window; no FOV/visited/map writes.
+- Run seed report uses the active run seed and per-floor data. New floors generated while enabled record initial items/rooms in an optional backwards-compatible level bundle field. Old/current floors without snapshots show remaining loot. Previously generated floors read raw Bundle arrays, without instantiating mobs or calling Dungeon.loadLevel(). Future ungenerated floors are explicitly marked unavailable. No search or seed entry. This is NOT full seed prediction; isolated replay remains pending.
+- Test existing and new saves, portrait/landscape, both shortcuts on/off, floor navigation, branch floor, reload, and daily runs. No device verification yet.

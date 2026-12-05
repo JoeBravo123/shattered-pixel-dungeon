@@ -396,6 +396,10 @@ public class Dungeon {
 		Statistics.qualifiedForBossRemainsBadge = false;
 		
 		level.create();
+		if (Enhancements.Feature.SEED_REPORT.enabled() && !daily && !dailyReplay) {
+			try { level.enhancementSeedSnapshot = RunSeedReport.capture(level); }
+			catch (RuntimeException e) { ShatteredPixelDungeon.reportException(e); }
+		}
 		
 		if (branch == 0) Statistics.qualifiedForNoKilling = !bossLevel();
 		Statistics.qualifiedForBossChallengeBadge = false;

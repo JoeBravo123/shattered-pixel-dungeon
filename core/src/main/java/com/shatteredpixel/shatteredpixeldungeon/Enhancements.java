@@ -36,7 +36,8 @@ public final class Enhancements {
 		ITEM_DETAILS("item_details", "装备等级与诅咒", "Item levels and curses"),
 		ENEMY_STATS("enemy_stats", "敌人详细属性", "Enemy statistics"),
 		FLOOR_MAP("floor_map", "楼层全图与暗门", "Floor map and secrets"),
-		LOOT("loot", "宝箱与物品预览", "Loot and chest preview");
+		LOOT("loot", "宝箱与物品预览", "Loot and chest preview"),
+		SEED_REPORT("seed_report", "本局种子分析", "Current run seed report");
 
 		private final String key, zh, en;
 		Feature(String key, String zh, String en) {
@@ -59,6 +60,11 @@ public final class Enhancements {
 
 	public static boolean active(Feature feature) {
 		return feature.enabled() && inAdventure();
+	}
+
+	public static boolean readyForPreview() {
+		return inAdventure() && Dungeon.hero.isAlive() && Dungeon.hero.ready
+				&& !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.processing();
 	}
 
 	public static boolean mapAvailable() {
