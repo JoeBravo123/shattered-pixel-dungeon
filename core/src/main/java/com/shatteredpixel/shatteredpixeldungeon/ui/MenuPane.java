@@ -219,7 +219,7 @@ public class MenuPane extends Component {
 		layoutEnhancementShortcuts();
 	}
 
-	// Compact icon-only HUD row below the menu, leaving space for the enemy indicator.
+	// Compact vertical icon stack below the menu, leaving space for the enemy indicator.
 	// Keep 18x18 touch targets even though the visible icons are only about 12px.
 	private void layoutEnhancementShortcuts() {
 		boolean map = Enhancements.mapAvailable();
@@ -228,8 +228,8 @@ public class MenuPane extends Component {
 		seedShortcut.setShown(seed);
 		float top = y + bg.height + DangerIndicator.HEIGHT + 2;
 		float right = x + WIDTH;
-		seedShortcut.setRect(right-18, top, 18, 18);
-		mapShortcut.setRect(right-(seed ? 37 : 18), top, 18, 18);
+		mapShortcut.setRect(right-18, top, 18, 18);
+		seedShortcut.setRect(right-18, top+(map ? 20 : 0), 18, 18);
 	}
 
 	@Override public void update() {

@@ -37,3 +37,8 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Fix the invalid `!Actor.processing()` gate. The scheduler retains the hero as current while awaiting input; permit the ready, living hero when the current actor is null or the hero. Other turns show a message using the normal GameScene window path.
 - Both HUD and settings use a shared opener. Native scroll/seed icons replace red text buttons, at 65% resting opacity and 100% on press, with 18x18 input targets. Hidden icons disable and reset their pointer areas. Reserve the enemy indicator row. No seed cache format or generation changes.
 - Verify at idle (both shortcuts and settings), while moving, after toggles, with an enemy indicator, and in portrait/landscape. Runtime touch tests not yet executed.
+
+## E3 R3 — presentation refinement
+- Seed report: omit item and room coordinates from display only; retain snapshot/cache format. Reuse the toolkit room translation tables, group equipment/consumables/other items/rooms/rewards, preserve prediction labels, and size the scroll window to content with a screen-height cap. Native arrow icons and a current-floor button.
+- Map: pure black exterior, render plain wall/decorated wall only where adjacent to non-wall visible terrain, keep doors, hazards, loot and hero markers. No change to terrain or exploration flags.
+- HUD: right-side vertical icon stack, same opacity and touch area, collapse hidden rows. No game generation or save changes. Runtime verification pending.

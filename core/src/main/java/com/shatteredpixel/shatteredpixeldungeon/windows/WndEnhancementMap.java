@@ -63,12 +63,12 @@ public class WndEnhancementMap extends Window {
 		float available = Math.max(32, PixelScene.uiCamera.height - 34 - top - legend.height());
 		float tile = Math.min((w-2f)/cols, available/rows);
 		float left = (w-cols*tile)/2f;
-		ColorBlock bg = new ColorBlock(cols*tile, rows*tile, 0xFF151515);
+		ColorBlock bg = new ColorBlock(cols*tile, rows*tile, 0xFF000000);
 		bg.x=left; bg.y=top; add(bg);
 		for (int cell=0; cell<level.length(); cell++) {
 			float x=left+(cell%cols)*tile, y=top+(cell/cols)*tile;
-			boolean seen=full || level.visited[cell] || level.mapped[cell] || level.heroFOV[cell];
-			if (seen) {
+			boolean seen=visibleCell(level,cell,full);
+			if (seen && (!plainWall(level.map[cell]) || boundaryWall(level,cell,full))) {
 				int terrain=level.map[cell];
 				Image img = full && terrain==Terrain.SECRET_DOOR
 						? DungeonTerrainTilemap.tile(cell,Terrain.DOOR) : WndInfoCell.cellImage(cell);
@@ -96,6 +96,25 @@ public class WndEnhancementMap extends Window {
 		}
 		legend.setPos(0,top+rows*tile+3); add(legend);
 		resize(w,(int)Math.ceil(legend.bottom()+2));
+	}
+	// Render a one-tile wall outline, not the solid rock filling the unused map rectangle.
+	private static boolean plainWall(int terrain) {
+		return terrain==Terrain.WALL || terrain==Terrain.WALL_DECO;
+	}
+	private static boolean visibleCell(Level level,int cell,boolean full) {
+		return full || level.visited[cell] || level.mapped[cell] || level.heroFOV[cell];
+	}
+	private static boolean boundaryWall(Level level,int cell,boolean full) {
+		int cols=level.width(), rows=level.height(), cx=cell%cols, cy=cell/cols;
+		for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++) {
+			if(dx==0 && dy==0) continue;
+			int x=cx+dx,y=cy+dy;
+			if(x<0 || y<0 || x>=cols || y>=rows) continue;
+			int other=y*cols+x;
+			// In loot-only mode, do not infer unknown neighbouring rooms.
+			if(visibleCell(level,other,full) && !plainWall(level.map[other])) return true;
+		}
+		return false;
 	}
 	private void addTile(Image img,float x,float y,float tile) {
 		if(img.width()<=0 || img.height()<=0) return;

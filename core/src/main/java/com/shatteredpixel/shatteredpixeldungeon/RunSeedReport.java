@@ -98,6 +98,11 @@ public final class RunSeedReport {
 	}
 	private static String label(String cls) {
 		String key=cls.startsWith(PREFIX)?cls.substring(PREFIX.length()):cls;
+		if (key.startsWith("levels.rooms.")) {
+			String simple=key.substring(key.lastIndexOf('.')+1);
+			String roomName=Messages.get("runseedreport.room_name_"+simple.toLowerCase(Locale.ROOT));
+			if (!Messages.NO_TEXT_FOUND.equals(roomName)) return roomName;
+		}
 		String name=Messages.get(key+".name");
 		if(!Messages.NO_TEXT_FOUND.equals(name)) return name;
 		String simple=cls.substring(cls.lastIndexOf('.')+1);
@@ -108,7 +113,7 @@ public final class RunSeedReport {
 		if(!Dungeon.levelHasBeenGenerated(depth,branch)) {
 			if(predicted==null) return Enhancements.tr("该层尚未生成。当前存档没有开局分析缓存。","Not generated. This run has no initial seed cache.");
 			StringBuilder preview=new StringBuilder(Enhancements.tr("开局种子预测（实际生成可能不同）","Initial seed prediction (actual generation may differ)"));
-			format(preview,predicted.getStringArray("entries"),predicted.getInt("width"));
+			format(preview,predicted.getStringArray("entries"));
 			return preview.toString();
 		}
 		String[] entries; int width; boolean initial=false; boolean saved=false;
@@ -129,34 +134,68 @@ public final class RunSeedReport {
 		StringBuilder out=new StringBuilder(initial?Enhancements.tr("初始生成快照","Initial generation snapshot"):
 			saved?Enhancements.tr("上次保存时的剩余地面物品（不含怪物掉落预览）","Last saved remaining ground items (no mob loot preview)"):
 			Enhancements.tr("当前剩余物品与容器（已拾取物品不会出现）","Current remaining items and containers (collected items omitted)"));
-		format(out,entries,width);
+		format(out,entries);
 		if(predicted!=null) {
 			String[] pred=predicted.getStringArray("entries");
 			if(pred!=null) {
 				ArrayList<String> rewards=new ArrayList<>();
 				for(String line:pred) if(line.contains("|-1|GHOST|") || line.contains("|-1|WANDMAKER|") || line.contains("|-1|IMP|")) rewards.add(line);
 				if(!rewards.isEmpty()) {
-					out.append("\n\n").append(Enhancements.tr("开局预测的任务奖励","Initial predicted quest rewards"));
-					format(out,rewards.toArray(new String[0]),width);
+					section(out,Enhancements.tr("预测任务奖励","Predicted quest rewards"),rewards);
 				}
 			}
 		}
 		if(depth==1 && branch==0) {
 			String[] trinkets=InitialSeedPreview.trinkets();
 			if(trinkets!=null) {
-				out.append("\n\n").append(Enhancements.tr("预测饰品选项","Predicted trinket choices"));
-				format(out,trinkets,width);
+				section(out,Enhancements.tr("预测饰品选项","Predicted trinket choices"),java.util.Arrays.asList(trinkets));
 			}
 		}
 		return out.toString();
 	}
-	private static void format(StringBuilder out,String[] entries,int width) {
-		if(entries==null || width<=0) {out.append("\n").append(Enhancements.tr("无数据","No data")); return;}
+	/** Presentation only: coordinates remain in the existing snapshot/cache schema. */
+	private static void format(StringBuilder out,String[] entries) {
+		if(entries==null || entries.length==0) {
+			out.append("\n").append(Enhancements.tr("暂无条目","No entries"));
+			return;
+		}
+		ArrayList<String> equipment=new ArrayList<>(), consumables=new ArrayList<>(),
+				other=new ArrayList<>(), rooms=new ArrayList<>(), secrets=new ArrayList<>(),
+				rewards=new ArrayList<>();
 		for(String line:entries) {
+			String[] v=line.split("\\|",-1);
+			if(v.length==4 && v[0].equals("R")) {
+				(v[1].contains(".secret.")?secrets:rooms).add(line);
+			} else if((v.length==7 || v.length==8) && v[0].equals("I")) {
+				String cls=v[1];
+				if(v[3].equals("GHOST") || v[3].equals("WANDMAKER") || v[3].equals("IMP") || v[3].equals("FIRE"))
+					rewards.add(line);
+				else if(cls.startsWith(PREFIX+"items.weapon.") || cls.startsWith(PREFIX+"items.armor.")
+						|| cls.startsWith(PREFIX+"items.rings.") || cls.startsWith(PREFIX+"items.wands.")
+						|| cls.startsWith(PREFIX+"items.artifacts.") || cls.startsWith(PREFIX+"items.trinkets."))
+					equipment.add(line);
+				else if(cls.startsWith(PREFIX+"items.potions.") || cls.startsWith(PREFIX+"items.scrolls.")
+						|| cls.startsWith(PREFIX+"items.food.") || cls.startsWith(PREFIX+"items.stones.")
+						|| cls.startsWith(PREFIX+"items.seeds.") || cls.startsWith(PREFIX+"items.bombs."))
+					consumables.add(line);
+				else other.add(line);
+			}
+		}
+		section(out,Enhancements.tr("装备","Equipment"),equipment);
+		section(out,Enhancements.tr("消耗品","Consumables"),consumables);
+		section(out,Enhancements.tr("其他物品","Other items"),other);
+		section(out,Enhancements.tr("特殊房间","Special rooms"),rooms);
+		section(out,Enhancements.tr("隐藏房间","Secret rooms"),secrets);
+		section(out,Enhancements.tr("任务与特殊奖励","Quest and special rewards"),rewards);
+	}
+	private static void section(StringBuilder out,String title,java.util.List<String> lines) {
+		if(lines.isEmpty()) return;
+		out.append("\n\n_").append(title).append("_");
+		for(String line:lines) {
 			String[] v=line.split("\\|",-1);
 			if((v.length==7 || v.length==8) && v[0].equals("I")) {
 				try {
-					int pos=Integer.parseInt(v[2]), qty=Integer.parseInt(v[4]), lvl=Integer.parseInt(v[5]);
+					int qty=Integer.parseInt(v[4]), lvl=Integer.parseInt(v[5]);
 					String name=label(v[1]);
 					if(v.length==8 && !v[7].isEmpty()) {
 						String effectKey=v[7].startsWith(PREFIX)?v[7].substring(PREFIX.length()):v[7];
@@ -168,12 +207,10 @@ public final class RunSeedReport {
 					if(lvl!=0) out.append(lvl>0?" +":" ").append(lvl);
 					if(qty>1) out.append(" ×").append(qty);
 					if(Boolean.parseBoolean(v[6])) out.append(Enhancements.tr(" [诅咒]"," [cursed]"));
-					if(pos>=0) out.append(" (").append(pos%width+1).append(",").append(pos/width+1).append(")");
-					if(!v[3].equals("HEAP")) out.append(" ").append(sourceLabel(v[3]));
+					if(!v[3].equals("HEAP") && !v[3].equals("TRINKET")) out.append(" ").append(sourceLabel(v[3]));
 				} catch(NumberFormatException ignored) {}
 			} else if(v.length==4 && v[0].equals("R")) {
-				out.append("\n").append(v[1].contains(".secret.")?Enhancements.tr("暗房：","Secret: "):Enhancements.tr("特殊房间：","Special: "))
-					.append(label(v[1])).append(" (").append(v[2]).append(",").append(v[3]).append(")");
+				out.append("\n").append(label(v[1]));
 			}
 		}
 	}
@@ -192,6 +229,7 @@ public final class RunSeedReport {
 			case "FOR_SALE": return Enhancements.tr("[商店]","[Shop]");
 			case "TOMB": return Enhancements.tr("[墓碑]","[Tomb]");
 			case "SKELETON": return Enhancements.tr("[骸骨]","[Skeleton]");
+			case "REMAINS": return Enhancements.tr("[遗骸]","[Remains]");
 			default: return type;
 		}
 	}
