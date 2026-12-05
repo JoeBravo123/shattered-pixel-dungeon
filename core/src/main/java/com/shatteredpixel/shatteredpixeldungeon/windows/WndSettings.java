@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.ArabicUtils;
@@ -790,6 +791,7 @@ public class WndSettings extends WndTabbed {
 		CheckBox chkWifi;
 		ColorBlock sep2;
 		RedButton btnBackupRestore;
+		RedButton btnEnhancements;
 
 		@Override
 		protected void createChildren() {
@@ -848,6 +850,13 @@ public class WndSettings extends WndTabbed {
 				chkWifi.checked(SPDSettings.WiFi());
 				add(chkWifi);
 			}
+
+			btnEnhancements = new RedButton(Enhancements.tr("增强功能", "Enhancements")) {
+				@Override protected void onClick() {
+					ShatteredPixelDungeon.scene().addToFront(new WndEnhancements());
+				}
+			};
+			add(btnEnhancements);
 
 			//only shown on Android (iOS has sync, Desktop can access files)
 			if (DeviceCompat.isAndroid()) {
@@ -910,7 +919,8 @@ public class WndSettings extends WndTabbed {
 				pos = btnBackupRestore.bottom();
 			}
 
-			height = pos;
+			btnEnhancements.setRect(0, pos + GAP, width, BTN_HEIGHT);
+			height = btnEnhancements.bottom();
 
 		}
 	}

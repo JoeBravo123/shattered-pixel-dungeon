@@ -34,6 +34,15 @@ import com.watabou.utils.Point;
 import java.util.Locale;
 
 public class SPDSettings extends GameSettings {
+
+	// Optional local enhancements. Missing keys must remain false.
+	public static boolean enhancement(String key) {
+		return getBoolean("enhancement_" + key, false);
+	}
+
+	public static void enhancement(String key, boolean value) {
+		put("enhancement_" + key, value);
+	}
 	
 	//Version info
 	

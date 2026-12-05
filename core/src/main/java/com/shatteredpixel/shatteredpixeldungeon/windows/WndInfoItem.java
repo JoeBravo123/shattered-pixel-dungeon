@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
@@ -80,7 +81,7 @@ public class WndInfoItem extends Window {
 		IconTitle titlebar = new IconTitle( heap );
 		titlebar.color( TITLE_COLOR );
 		
-		RenderedTextBlock txtInfo = PixelScene.renderTextBlock( heap.info(), 6 );
+		RenderedTextBlock txtInfo = PixelScene.renderTextBlock( Enhancements.heapInfo(heap), 6 );
 
 		layoutFields(titlebar, txtInfo);
 	}
@@ -97,7 +98,7 @@ public class WndInfoItem extends Window {
 		IconTitle titlebar = new IconTitle( item );
 		titlebar.color( color );
 		
-		RenderedTextBlock txtInfo = PixelScene.renderTextBlock( item.info(), 6 );
+		RenderedTextBlock txtInfo = PixelScene.renderTextBlock( Enhancements.itemInfo(item), 6 );
 		
 		layoutFields(titlebar, txtInfo);
 	}
