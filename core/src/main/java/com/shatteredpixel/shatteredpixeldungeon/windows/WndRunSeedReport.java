@@ -46,7 +46,7 @@ public class WndRunSeedReport extends Window {
 	private int depth,branch;
 	public WndRunSeedReport() {
 		w=Math.min(PixelScene.uiCamera.width-16,PixelScene.landscape()?218:154);
-		depth=0; branch=0;
+		depth=Dungeon.depth; branch=Dungeon.branch;
 		String seed=Dungeon.seed>=0 && Dungeon.seed<DungeonSeed.TOTAL_SEEDS?DungeonSeed.convertToCode(Dungeon.seed):Long.toString(Dungeon.seed);
 		RenderedTextBlock title=PixelScene.renderTextBlock(Enhancements.tr("本局种子 · ","Run seed · ")+seed,8);
 		title.maxWidth(w); title.hardlight(TITLE_COLOR); title.setPos((w-title.width())/2f,0); add(title);

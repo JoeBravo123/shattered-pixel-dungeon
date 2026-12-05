@@ -134,6 +134,12 @@ public abstract class CustomTilemap implements Bundlable {
 		}
 	}
 
+	/** Read the existing visual, including decorative tiles omitted by inspection UI. */
+	public final Image previewImage(int x, int y) {
+		if (vis == null || x < tileX || y < tileY || x >= tileX+tileW || y >= tileY+tileH) return null;
+		return vis.image(x-tileX, y-tileY);
+	}
+
 	public String name(int tileX, int tileY){
 		return null;
 	}

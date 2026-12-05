@@ -29,7 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
-import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTerrainTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.TerrainFeaturesTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -37,7 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Image;
 
-/** Uses the existing scene's flat tile images, without changing its map or visibility. */
+/** Composites native scene layers into a read-only, cropped floor miniature. */
 public class WndEnhancementMap extends Window {
 	public WndEnhancementMap() {
 		int w = Math.min(PixelScene.uiCamera.width-16, PixelScene.landscape()? 224 : 164);
@@ -59,42 +59,68 @@ public class WndEnhancementMap extends Window {
 				+ (full ? Enhancements.tr("  紫：暗门  红：陷阱", "  Purple: secret door  Red: trap") : "")
 				+ (loot ? Enhancements.tr("  黄：物品", "  Yellow: loot") : ""), 6);
 		legend.maxWidth(w);
-		float top = title.bottom()+3;
-		float available = Math.max(32, PixelScene.uiCamera.height - 34 - top - legend.height());
-		float tile = Math.min((w-2f)/cols, available/rows);
-		float left = (w-cols*tile)/2f;
-		ColorBlock bg = new ColorBlock(cols*tile, rows*tile, 0xFF000000);
-		bg.x=left; bg.y=top; add(bg);
-		for (int cell=0; cell<level.length(); cell++) {
-			float x=left+(cell%cols)*tile, y=top+(cell/cols)*tile;
+		// Trim unused rock margins, preserving the original terrain coordinates internally.
+		boolean[] draw=new boolean[level.length()];
+		int minX=cols, minY=rows, maxX=-1, maxY=-1;
+		for(int cell=0;cell<level.length();cell++) {
 			boolean seen=visibleCell(level,cell,full);
-			if (seen && (!plainWall(level.map[cell]) || boundaryWall(level,cell,full))) {
-				int terrain=level.map[cell];
-				Image img = full && terrain==Terrain.SECRET_DOOR
-						? DungeonTerrainTilemap.tile(cell,Terrain.DOOR) : WndInfoCell.cellImage(cell);
-				if (img != null) addTile(img,x,y,tile);
-				Trap trap=level.traps.get(cell);
-				if (trap != null && (full || trap.visible)) {
-					Image t=TerrainFeaturesTilemap.getTrapVisual(trap);
-					if(t!=null) addTile(t,x,y,tile);
-				}
-				if (full && terrain==Terrain.SECRET_DOOR) marker(x,y,tile,0xFFDA69EF);
-				if (full && trap!=null && trap.active) marker(x,y,tile,0xFFEF6254);
+			draw[cell]=seen && (!plainWall(level.map[cell]) || boundaryWall(level,cell,full));
+			Heap heap=loot?level.heaps.get(cell):null;
+			if(draw[cell] || (heap!=null && !heap.items.isEmpty()) || cell==Dungeon.hero.pos) {
+				int cx=cell%cols,cy=cell/cols;
+				minX=Math.min(minX,cx); maxX=Math.max(maxX,cx);
+				minY=Math.min(minY,cy); maxY=Math.max(maxY,cy);
 			}
-			if (loot) {
+		}
+		if(maxX<minX || maxY<minY) {minX=0;minY=0;maxX=cols-1;maxY=rows-1;}
+		minX=Math.max(0,minX-1); minY=Math.max(0,minY-1);
+		maxX=Math.min(cols-1,maxX+1); maxY=Math.min(rows-1,maxY+1);
+		int viewCols=maxX-minX+1,viewRows=maxY-minY+1;
+		float top=title.bottom()+3;
+		float available=Math.max(32,PixelScene.uiCamera.height-34-top-legend.height());
+		float tile=Math.min((w-2f)/viewCols,available/viewRows);
+		float left=(w-viewCols*tile)/2f;
+		ColorBlock bg=new ColorBlock(viewCols*tile,viewRows*tile,0xFF000000);
+		bg.x=left; bg.y=top; add(bg);
+
+		// Use the same terrain, occlusion, raised geometry and wall frames as the real scene.
+		// Brighten the hero's current vision slightly; outside it remain readable without fog.
+		for(int cy=minY;cy<=maxY;cy++) for(int cx=minX;cx<=maxX;cx++) {
+			int cell=cy*cols+cx;
+			if(!draw[cell]) continue;
+			float x=left+(cx-minX)*tile,y=top+(cy-minY)*tile;
+			float light=level.heroFOV[cell]?1f:0.72f;
+			for(Image img:GameScene.previewTerrainLayers(cx,cy)) {
+				img.brightness(light);
+				addTile(img,x,y,tile);
+			}
+		}
+		// Keep spoiler markers above all terrain and decorative overlays, including hidden traps.
+		for(int cy=minY;cy<=maxY;cy++) for(int cx=minX;cx<=maxX;cx++) {
+			int cell=cy*cols+cx;
+			float x=left+(cx-minX)*tile,y=top+(cy-minY)*tile;
+			if(draw[cell]) {
+				Trap trap=level.traps.get(cell);
+				if(full && trap!=null && !trap.visible) {
+					Image icon=TerrainFeaturesTilemap.getTrapVisual(trap);
+					if(icon!=null) addTile(icon,x,y,tile);
+				}
+				if(full && level.map[cell]==Terrain.SECRET_DOOR) marker(x,y,tile,0xFFDA69EF);
+				if(full && trap!=null && trap.active) marker(x,y,tile,0xFFEF6254);
+			}
+			if(loot) {
 				Heap heap=level.heaps.get(cell);
-				if (heap!=null && !heap.items.isEmpty()) {
-					Image icon=new ItemSprite(heap);
-					addTile(icon,x,y,tile);
+				if(heap!=null && !heap.items.isEmpty()) {
+					addTile(new ItemSprite(heap),x,y,tile);
 					marker(x,y,tile,0xFFFFD75E);
 				}
 			}
-			if (cell==Dungeon.hero.pos) {
+			if(cell==Dungeon.hero.pos) {
 				ColorBlock dot=new ColorBlock(tile*.65f,tile*.65f,0xFF55DF83);
 				dot.x=x+tile*.175f; dot.y=y+tile*.175f; add(dot);
 			}
 		}
-		legend.setPos(0,top+rows*tile+3); add(legend);
+		legend.setPos(0,top+viewRows*tile+3); add(legend);
 		resize(w,(int)Math.ceil(legend.bottom()+2));
 	}
 	// Render a one-tile wall outline, not the solid rock filling the unused map rectangle.

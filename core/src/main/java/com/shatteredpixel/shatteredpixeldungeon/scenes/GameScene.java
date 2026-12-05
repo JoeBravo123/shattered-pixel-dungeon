@@ -1413,6 +1413,37 @@ public class GameScene extends PixelScene {
 		}
 	}
 	
+	/** Read-only miniature of the existing scene's native render layers.
+	 * No new dungeon tilemaps, no visibility changes, no RNG or scene reparenting.
+	 * All images are independent frames referencing the existing textures.
+	 */
+	public static java.util.ArrayList<Image> previewTerrainLayers(int x, int y) {
+		java.util.ArrayList<Image> result = new java.util.ArrayList<>();
+		GameScene s = scene;
+		if (s == null || s.tiles == null || Dungeon.level == null
+				|| x < 0 || y < 0 || x >= Dungeon.level.width() || y >= Dungeon.level.height()) return result;
+		int cell = x+y*Dungeon.level.width();
+		int tile = Dungeon.level.map[cell];
+		if (Dungeon.level.water[cell] || tile == Terrain.CUSTOM_DECO_WTR || tile == Terrain.ALCHEMY) {
+			Image water = new Image(Dungeon.level.waterTex());
+			water.frame(0,0,DungeonTilemap.SIZE,DungeonTilemap.SIZE);
+			result.add(water);
+		}
+		addPreviewLayer(result,s.tiles.image(x,y));
+		for (CustomTilemap t : Dungeon.level.customTiles) addPreviewLayer(result,t.previewImage(x,y));
+		addPreviewLayer(result,s.occlusion.image(x,y));
+		addPreviewLayer(result,s.terrainFeatures.image(x,y));
+		for (CustomTilemap t : Dungeon.level.customTerrain) addPreviewLayer(result,t.previewImage(x,y));
+		addPreviewLayer(result,s.raisedTerrain.image(x,y));
+		addPreviewLayer(result,s.walls.image(x,y));
+		for (CustomTilemap t : Dungeon.level.customWalls) addPreviewLayer(result,t.previewImage(x,y));
+		return result;
+	}
+
+	private static void addPreviewLayer(java.util.ArrayList<Image> result, Image image) {
+		if (image != null) result.add(image);
+	}
+
 	public static void show( Window wnd ) {
 		if (scene != null) {
 			cancel();

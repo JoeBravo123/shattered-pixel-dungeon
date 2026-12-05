@@ -52,3 +52,7 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Page 0 precedes floor 1 and is the default when opening the seed report. Dedicated Overview and Here buttons jump directly to page 0 or the current floor; arrows traverse 0–26.
 - Overview summarizes catalyst choices, Ghost/Wandmaker/Imp rewards and vault loot from the existing initial cache, with floor labels. Without a cache it reads available actual snapshots, and explicitly marks missing data. No new generation or cache format change.
 - Floor pages no longer repeat global quest/catalyst locations or catalyst choices on unrelated floors. Existing reward and vault sections remain on their relevant floors. Keys remain hidden. Runtime validation pending.
+
+## E3 R6 — native scene miniature and current floor default
+- Map preview composites existing scene terrain/water, occlusion shadows, terrain features, raised terrain, wall overlays, and custom decorative tilemaps. Copies image frames without constructing new live tilemaps or altering exploration state. Crop unused map margins, preserve black exterior and one-cell wall mask; 72% light outside current FOV, full brightness within FOV; keep secret/trap/loot/hero markers above the scene layers. Static miniature, not a screenshot of dynamic particle effects or actors. No seed or save changes.
+- Seed window opens at Dungeon.depth and Dungeon.branch; Overview and Here shortcuts and page 0 remain available. Runtime verification pending, including all regions, custom terrain and vault, portrait/landscape and loot-only mode.
