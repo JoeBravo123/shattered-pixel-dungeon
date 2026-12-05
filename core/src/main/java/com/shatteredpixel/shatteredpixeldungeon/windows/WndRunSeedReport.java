@@ -41,22 +41,24 @@ public class WndRunSeedReport extends Window {
 	private final RenderedTextBlock floor, body;
 	private final ScrollPane scroll;
 	private final IconButton prev, next;
-	private final StyledButton current;
+	private final StyledButton current, overview;
 	private final float contentTop;
 	private int depth,branch;
 	public WndRunSeedReport() {
 		w=Math.min(PixelScene.uiCamera.width-16,PixelScene.landscape()?218:154);
-		depth=Dungeon.depth; branch=Dungeon.branch;
+		depth=0; branch=0;
 		String seed=Dungeon.seed>=0 && Dungeon.seed<DungeonSeed.TOTAL_SEEDS?DungeonSeed.convertToCode(Dungeon.seed):Long.toString(Dungeon.seed);
 		RenderedTextBlock title=PixelScene.renderTextBlock(Enhancements.tr("本局种子 · ","Run seed · ")+seed,8);
 		title.maxWidth(w); title.hardlight(TITLE_COLOR); title.setPos((w-title.width())/2f,0); add(title);
 		float y=title.bottom()+5;
-		prev=new IconButton(Icons.LEFTARROW.get()){@Override protected void onClick(){if(depth>1){depth--;branch=0;refresh();}}};
-		prev.setRect(0,y,22,18); add(prev);
+		prev=new IconButton(Icons.LEFTARROW.get()){@Override protected void onClick(){if(depth>0){depth--;branch=0;refresh();}}};
+		prev.setRect(0,y,18,18); add(prev);
 		next=new IconButton(Icons.RIGHTARROW.get()){@Override protected void onClick(){if(depth<26){depth++;branch=0;refresh();}}};
-		next.setRect(w-22,y,22,18); add(next);
+		next.setRect(w-18,y,18,18); add(next);
 		current=new StyledButton(Chrome.Type.GREY_BUTTON_TR,Enhancements.tr("本层","Here"),6){@Override protected void onClick(){depth=Dungeon.depth;branch=Dungeon.branch;refresh();}};
-		current.setRect(w-54,y+1,30,16); add(current);
+		current.setRect(w-47,y+1,28,16); add(current);
+		overview=new StyledButton(Chrome.Type.GREY_BUTTON_TR,Enhancements.tr("总览","Overview"),6){@Override protected void onClick(){depth=0;branch=0;refresh();}};
+		overview.setRect(19,y+1,28,16); add(overview);
 		floor=PixelScene.renderTextBlock(8); add(floor);
 		floor.setPos(22,y+3);
 		contentTop=y+22;
@@ -68,10 +70,11 @@ public class WndRunSeedReport extends Window {
 	}
 
 	private void refresh() {
-		floor.text(Enhancements.tr("第","Floor ")+depth+Enhancements.tr("层","")+(branch!=0?Enhancements.tr(" · 支线 "," · Branch ")+branch:""));
-		floor.maxWidth(Math.max(24,w-78));
-		floor.setPos(22+(w-78-floor.width())/2f,prev.top()+(18-floor.height())/2f);
-		prev.enable(depth>1);
+		floor.text(depth==0?Enhancements.tr("总览","Summary"):Enhancements.tr("第","Floor ")+depth+Enhancements.tr("层","")+(branch!=0?" / B"+branch:""));
+		floor.maxWidth(Math.max(12,w-96));
+		floor.setPos((w-floor.width())/2f,prev.top()+(18-floor.height())/2f);
+		prev.enable(depth>0);
+		overview.enable(depth!=0);
 		next.enable(depth<26);
 		current.enable(depth!=Dungeon.depth || branch!=Dungeon.branch);
 		body.text(RunSeedReport.describe(depth,branch),w-6);

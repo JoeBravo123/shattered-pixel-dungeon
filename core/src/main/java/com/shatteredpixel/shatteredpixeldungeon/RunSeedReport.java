@@ -132,12 +132,12 @@ public final class RunSeedReport {
 		return simple.replace('$',' ').replaceAll("([a-z])([A-Z])","$1 $2");
 	}
 	public static String describe(int depth,int branch) {
+		if(depth==0) return overview();
 		Bundle predicted=InitialSeedPreview.floor(depth,branch);
 		if(!Dungeon.levelHasBeenGenerated(depth,branch)) {
 			if(predicted==null) return Enhancements.tr("该层尚未生成。当前存档没有开局分析缓存。","Not generated. This run has no initial seed cache.");
 			StringBuilder preview=new StringBuilder(Enhancements.tr("开局种子预测（实际生成可能不同）","Initial seed prediction (actual generation may differ)"));
 			String[] entries=predicted.getStringArray("entries");
-			appendOverview(preview,depth,branch,entries);
 			format(preview,entries);
 			appendExtras(preview,depth,branch,entries);
 			return preview.toString();
@@ -160,7 +160,6 @@ public final class RunSeedReport {
 		StringBuilder out=new StringBuilder(initial?Enhancements.tr("初始生成快照","Initial generation snapshot"):
 			saved?Enhancements.tr("上次保存时的剩余地面物品（不含怪物掉落预览）","Last saved remaining ground items (no mob loot preview)"):
 			Enhancements.tr("当前剩余物品与容器（已拾取物品不会出现）","Current remaining items and containers (collected items omitted)"));
-		appendOverview(out,depth,branch,entries);
 		format(out,entries);
 		if(predicted!=null) {
 			String[] pred=predicted.getStringArray("entries");
@@ -185,35 +184,100 @@ public final class RunSeedReport {
 		}
 		return false;
 	}
-	private static void appendOverview(StringBuilder out,int depth,int branch,String[] entries) {
-		if(branch!=0) return;
-		int imp=InitialSeedPreview.impFloor();
-		if(hasImpRoom(entries)) imp=depth;
-		if(imp>0) out.append("\n").append(Enhancements.tr("小恶魔任务：","Imp quest: floor ")).append(imp).append(Enhancements.tr("层（预测/已生成）"," (preview/generated)"));
-		int catalyst=InitialSeedPreview.catalystFloor();
-		if(hasCatalyst(entries)) catalyst=depth;
-		if(catalyst>0) out.append("\n").append(Enhancements.tr("魔能触媒：","Trinket catalyst: floor ")).append(catalyst).append(Enhancements.tr("层",""));
+	/** Overview reads immutable initial forecasts, never runs the generator.
+	 * If there is no cache, fall back to available generated floor snapshots. */
+	private static String overview() {
+		String[][] floors=new String[26][];
+		boolean cached=false;
+		for(int d=1;d<=25;d++) {
+			Bundle b=InitialSeedPreview.floor(d,0);
+			if(b!=null) {
+				floors[d]=b.getStringArray("entries");
+				cached=true;
+			}
+		}
+		if(!cached) {
+			for(int d=1;d<=25;d++) {
+				if(!Dungeon.levelHasBeenGenerated(d,0)) continue;
+				try {
+					if(d==Dungeon.depth && Dungeon.branch==0) {
+						Level level=Dungeon.level;
+						floors[d]=level.enhancementSeedSnapshot!=null?level.enhancementSeedSnapshot:capture(level);
+					} else {
+						Bundle level=FileUtils.bundleFromFile(GamesInProgress.depthFile(GamesInProgress.curSlot,d,0)).getBundle("level");
+						if(!level.isNull()) floors[d]=level.contains("enhancement_seed_snapshot")
+								?level.getStringArray("enhancement_seed_snapshot"):readSaved(level);
+					}
+				} catch(IOException | RuntimeException ignored) {}
+			}
+		}
+		StringBuilder out=new StringBuilder(cached
+				?Enhancements.tr("开局预测 · 实际结果可能不同","Initial forecast · actual results may differ")
+				:Enhancements.tr("无开局缓存，仅显示已有楼层记录","No initial cache · available floor records only"));
+		int catalyst=0,imp=0;
+		for(int d=1;d<=25;d++) {
+			if(catalyst==0 && hasCatalyst(floors[d])) catalyst=d;
+			if(imp==0 && hasImpRoom(floors[d])) imp=d;
+		}
+		String[] trinkets=InitialSeedPreview.trinkets();
+		String catalystTitle=Enhancements.tr("魔能触媒炼金产物","Trinket catalyst products")+floorSuffix(catalyst);
+		if(trinkets!=null && trinkets.length>0) section(out,catalystTitle,java.util.Arrays.asList(trinkets));
+		else unavailable(out,catalystTitle);
+		overviewRewards(out,floors,"GHOST",Enhancements.tr("幽灵奖励","Ghost rewards"),0);
+		overviewRewards(out,floors,"WANDMAKER",Enhancements.tr("老杖匠奖励","Wandmaker rewards"),0);
+		int rewardFloor=overviewRewards(out,floors,"IMP",Enhancements.tr("小恶魔任务与最终奖励","Imp quest and final rewards"),imp);
+		int vaultFloor=imp>0?imp:rewardFloor;
+		if(vaultFloor>0) appendVault(out,vaultFloor);
+		return out.toString();
+	}
+	private static String floorSuffix(int depth) {
+		return depth>0?Enhancements.tr(" · 第"," · Floor ")+depth+Enhancements.tr("层",""):"";
+	}
+	private static void unavailable(StringBuilder out,String title) {
+		out.append("\n\n_").append(title).append("_\n")
+			.append(Enhancements.tr("暂无数据","No data available"));
+	}
+	private static int overviewRewards(StringBuilder out,String[][] floors,String source,String title,int knownFloor) {
+		int first=0;
+		for(int d=1;d<floors.length;d++) {
+			if(floors[d]==null) continue;
+			ArrayList<String> rewards=new ArrayList<>();
+			for(String line:floors[d]) {
+				String[] v=line.split("\\|",-1);
+				if(v.length>=7 && v[0].equals("I") && v[3].equals(source)) rewards.add(line);
+			}
+			if(!rewards.isEmpty()) {
+				if(first==0) first=d;
+				section(out,title+floorSuffix(d),rewards);
+			}
+		}
+		if(first==0) unavailable(out,title+floorSuffix(knownFloor));
+		return first;
 	}
 	private static void appendExtras(StringBuilder out,int depth,int branch,String[] entries) {
 		if(branch!=0) return;
-		if(depth==1 || depth==InitialSeedPreview.catalystFloor() || hasCatalyst(entries)) {
+		// Only the relevant floor repeats the details. Do not repeat an obsolete forecast
+		// on an actually generated floor unless the initial snapshot confirms the item.
+		boolean generated=Dungeon.levelHasBeenGenerated(depth,branch);
+		if(hasCatalyst(entries) || (!generated && depth==InitialSeedPreview.catalystFloor())) {
 			String[] trinkets=InitialSeedPreview.trinkets();
 			if(trinkets!=null) section(out,Enhancements.tr("魔能触媒炼金产物（预测四选一）","Trinket catalyst products (four predicted choices)"),java.util.Arrays.asList(trinkets));
-			else if(hasCatalyst(entries)) out.append("\n\n").append(Enhancements.tr("魔能触媒炼金产物：本局没有预测缓存。","No cached trinket catalyst prediction."));
+			else unavailable(out,Enhancements.tr("魔能触媒炼金产物","Trinket catalyst products"));
 		}
-		if(depth==InitialSeedPreview.impFloor() || hasImpRoom(entries)) {
-			Bundle vault=InitialSeedPreview.vault(depth);
-			out.append("\n\n_").append(Enhancements.tr("小恶魔宝库途中物品","Imp vault loot")).append("_");
-			if(vault==null) {
-				out.append("\n").append(Enhancements.tr("暂无宝库预分析数据（旧缓存需新开局；也可能分析未完成）。","No vault preview (start a new run for older caches; preview may also have failed)."));
-			} else {
-				out.append("\n").append(Enhancements.tr("按房间预测，实战可能不同；最终奖励已单列。","Predicted by room; actual loot may differ. Final rewards listed separately."));
-				for(int n=0;n<vault.getInt("count");n++) {
-					Bundle group=vault.getBundle("room_"+n);
-					String cls=group.getString("class");
-					String[] items=group.getStringArray("entries");
-					if(items!=null) section(out,cls.isEmpty()?Enhancements.tr("其他区域","Other area"):label(cls),java.util.Arrays.asList(items));
-				}
+		if(hasImpRoom(entries) || (!generated && depth==InitialSeedPreview.impFloor())) appendVault(out,depth);
+	}
+	private static void appendVault(StringBuilder out,int depth) {
+		Bundle vault=InitialSeedPreview.vault(depth);
+		out.append("\n\n_").append(Enhancements.tr("小恶魔宝库途中物品","Imp vault loot")).append("_");
+		if(vault==null) {
+			out.append("\n").append(Enhancements.tr("暂无宝库预分析数据（旧缓存需新开局；也可能分析未完成）。","No vault preview (start a new run for older caches; preview may also have failed)."));
+		} else {
+			out.append("\n").append(Enhancements.tr("按房间预测，实战可能不同；最终奖励已单列。","Predicted by room; actual loot may differ. Final rewards listed separately."));
+			for(int n=0;n<vault.getInt("count");n++) {
+				Bundle group=vault.getBundle("room_"+n);
+				String cls=group.getString("class");
+				String[] items=group.getStringArray("entries");
+				if(items!=null) section(out,cls.isEmpty()?Enhancements.tr("其他区域","Other area"):label(cls),java.util.Arrays.asList(items));
 			}
 		}
 	}

@@ -47,3 +47,8 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 - Show predicted Imp quest and catalyst floor in mainline reports; actual current floor records take precedence locally. Capture final Imp rewards at actual room generation, not just in the cache. Avoid duplicating predicted rewards when actual entries exist.
 - Generate the vault only in a second pre-run replay, after the mainline result is complete. Restore mutable vault solution arrays and room list; exclude final reward object identities from room loot, include mirror reward. Separate optional cache data; vault failure retains mainline. Existing format 3 reads still work; old runs require new game for vault data. Preview is speculative, especially unseeded consumable shuffle and gameplay-dependent loot. No active-run simulation.
 - Show catalyst options on floor 1 and the floor containing the catalyst; hide items.keys.* in all report sections, not in game data. No change to game rules or save schema. Runtime verification pending.
+
+## E3 R5 — run overview page
+- Page 0 precedes floor 1 and is the default when opening the seed report. Dedicated Overview and Here buttons jump directly to page 0 or the current floor; arrows traverse 0–26.
+- Overview summarizes catalyst choices, Ghost/Wandmaker/Imp rewards and vault loot from the existing initial cache, with floor labels. Without a cache it reads available actual snapshots, and explicitly marks missing data. No new generation or cache format change.
+- Floor pages no longer repeat global quest/catalyst locations or catalyst choices on unrelated floors. Existing reward and vault sections remain on their relevant floors. Keys remain hidden. Runtime validation pending.
