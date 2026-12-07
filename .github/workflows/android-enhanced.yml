@@ -1,0 +1,126 @@
+name: Build Android enhanced APK
+on:
+  push:
+    branches: [enhanced]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configure standalone Android build
+        env:
+          HAS_KEYSTORE: ${{ secrets.SHPD_ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASSWORD: ${{ secrets.SHPD_ANDROID_STORE_PASSWORD != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.SHPD_ANDROID_KEY_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.SHPD_ANDROID_KEY_ALIAS != '' }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          def replace(path, old, new):
+              p = pathlib.Path(path)
+              s = p.read_text()
+              assert s.count(old) == 1, (path, old)
+              p.write_text(s.replace(old, new))
+          env = os.environ
+          values = [env.get(x, '').lower() == 'true' for x in ('HAS_KEYSTORE','HAS_STORE_PASSWORD','HAS_KEY_PASSWORD','HAS_ALIAS')]
+          assert all(values) or not any(values), 'Incomplete Android signing secrets'
+          stable = all(values)
+          package = 'com.joebravo123.shpd.enhanced' + ('' if stable else '.preview')
+          channel = 'signed' if stable else 'test-signed'
+          label = '破碎的像素地牢·增强版' + ('' if stable else '·测试')
+          replace('settings.gradle', "include ':ios'", '// iOS excluded for Android CI')
+          replace('settings.gradle', "include ':desktop'", '// Desktop excluded for Android CI')
+          replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")
+          replace('android/build.gradle', 'manifestPlaceholders = [appName:appName]', "manifestPlaceholders = [appName:'" + label + "']")
+          replace('android/build.gradle', "releaseImplementation project(':services:updates:githubUpdates')", "releaseImplementation project(':services:updates:debugUpdates')")
+          root = pathlib.Path('build.gradle').read_text()
+          sdk = re.search(r'appAndroidCompileSDK\s*=\s*(\d+)', root).group(1)
+          version = re.search(r"appVersionName\s*=\s*'([^']+)'", root).group(1)
+          code = re.search(r'appVersionCode\s*=\s*(\d+)', root).group(1)
+          with open(env['GITHUB_ENV'], 'a') as out:
+              for k, v in {'APP_PACKAGE':package, 'SIGNING_CHANNEL':channel, 'COMPILE_SDK':sdk, 'APP_VERSION':version, 'APP_CODE':code}.items():
+                  print(k+'='+v, file=out)
+          print('Package:', package, 'Version:', version, 'Compile SDK:', sdk, 'Signing:', channel)
+          PY
+      - name: Install required Android SDK
+        run: |
+          java -version
+          (set +o pipefail; yes | sdkmanager --licenses >/dev/null)
+          sdkmanager --install "platforms;android-$COMPILE_SDK"
+          sdkmanager --list_installed
+      - name: Compile Android release
+        run: |
+          chmod +x gradlew
+          ./gradlew :android:assembleRelease --no-daemon --stacktrace
+      - name: Align, sign and verify APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SHPD_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SHPD_ANDROID_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SHPD_ANDROID_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SHPD_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APK=$(find android/build/outputs/apk/release -maxdepth 1 -name '*-unsigned.apk' -print)
+          test -f "$APK"
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)
+          test -x "$TOOLS/apksigner"
+          test -x "$TOOLS/zipalign"
+          test -x "$TOOLS/aapt"
+          KEYSTORE="$RUNNER_TEMP/shpd-signing.p12"
+          trap 'rm -f "$KEYSTORE" "$RUNNER_TEMP/shpd-aligned.apk"' EXIT
+          umask 077
+          if [ "$SIGNING_CHANNEL" = signed ]; then
+            printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$KEYSTORE"
+          else
+            SIGNING_STORE_PASSWORD=$(openssl rand -hex 24)
+            SIGNING_KEY_PASSWORD="$SIGNING_STORE_PASSWORD"
+            SIGNING_KEY_ALIAS=shpd-preview
+            export SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD SIGNING_KEY_ALIAS
+            keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KEYSTORE" \
+              -storepass:env SIGNING_STORE_PASSWORD -keypass:env SIGNING_KEY_PASSWORD \
+              -alias "$SIGNING_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname 'CN=SHPD Enhanced Preview'
+          fi
+          "$TOOLS/zipalign" -P 16 -f 4 "$APK" "$RUNNER_TEMP/shpd-aligned.apk"
+          OUT="dist/SHPD-$APP_VERSION-Android-enhanced-$(git rev-parse --short HEAD)-$SIGNING_CHANNEL.apk"
+          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
+            --out "$OUT" "$RUNNER_TEMP/shpd-aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$OUT" | tee dist/signature.txt
+          "$TOOLS/zipalign" -c -P 16 4 "$OUT"
+          "$TOOLS/aapt" dump badging "$OUT" > dist/apk-info.txt
+          grep -F "package: name='$APP_PACKAGE' versionCode='$APP_CODE' versionName='$APP_VERSION'" dist/apk-info.txt
+          grep -F "sdkVersion:'21'" dist/apk-info.txt
+          python3 - "$OUT" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              for abi in ('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'):
+                  for lib in ('libgdx.so', 'libgdx-freetype.so'):
+                      assert f'lib/{abi}/{lib}' in names, (abi, lib)
+              assert 'classes.dex' in names
+              assert 'assets/messages/misc/misc_zh.properties' in names
+              print('Verified four ABIs, core dex and Chinese assets')
+          PY
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          printf 'APK package: %s\nSigning channel: %s\nCommit: %s\n' "$APP_PACKAGE" "$SIGNING_CHANNEL" "$GITHUB_SHA" > dist/BUILD.txt
+          if [ "$SIGNING_CHANNEL" = test-signed ]; then
+            printf 'Temporary test key. Other builds may not install over this one. Back up saves before uninstalling.\n' >> dist/BUILD.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHPD-Android-enhanced
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
