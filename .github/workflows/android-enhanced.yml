@@ -42,7 +42,14 @@ jobs:
           replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")
           replace('android/build.gradle', 'manifestPlaceholders = [appName:appName]', "manifestPlaceholders = [appName:'" + label + "']")
           replace('android/build.gradle', "releaseImplementation project(':services:updates:githubUpdates')", "releaseImplementation project(':services:updates:debugUpdates')")
-          root = pathlib.Path('build.gradle').read_text()
+          # API 37 is not available in the stable SDK repository on this runner.
+          # Pin Android 16 for this CI build only; retain the original shared source.
+          root_path = pathlib.Path('build.gradle')
+          root = root_path.read_text()
+          for field in ('appAndroidCompileSDK', 'appAndroidTargetSDK'):
+              root, n = re.subn(r'(?m)('+field+r'\s*=\s*)\d+', r'\g<1>36', root)
+              assert n == 1, field
+          root_path.write_text(root)
           sdk = re.search(r'appAndroidCompileSDK\s*=\s*(\d+)', root).group(1)
           version = re.search(r"appVersionName\s*=\s*'([^']+)'", root).group(1)
           code = re.search(r'appVersionCode\s*=\s*(\d+)', root).group(1)
@@ -68,7 +75,9 @@ jobs:
           test -d "$SDK_ROOT"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          sdkmanager --sdk_root="$SDK_ROOT" --install "platforms;android-$COMPILE_SDK"
+          sdkmanager --sdk_root="$SDK_ROOT" --list --channel=0 > "$RUNNER_TEMP/android-sdk-packages.txt"
+          grep -F "platforms;android-$COMPILE_SDK" "$RUNNER_TEMP/android-sdk-packages.txt"
+          sdkmanager --sdk_root="$SDK_ROOT" --install "platforms;android-$COMPILE_SDK" "build-tools;36.0.0"
           test -f "$SDK_ROOT/platforms/android-$COMPILE_SDK/android.jar"
           sdkmanager --sdk_root="$SDK_ROOT" --list_installed
       - name: Compile Android release
@@ -86,7 +95,7 @@ jobs:
           mkdir -p dist
           APK=$(find android/build/outputs/apk/release -maxdepth 1 -name '*-unsigned.apk' -print)
           test -f "$APK"
-          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           test -x "$TOOLS/apksigner"
           test -x "$TOOLS/zipalign"
           test -x "$TOOLS/aapt"
@@ -115,6 +124,7 @@ jobs:
           "$TOOLS/aapt" dump badging "$OUT" > dist/apk-info.txt
           grep -F "package: name='$APP_PACKAGE' versionCode='$APP_CODE' versionName='$APP_VERSION'" dist/apk-info.txt
           grep -F "sdkVersion:'21'" dist/apk-info.txt
+          grep -F "targetSdkVersion:'36'" dist/apk-info.txt
           python3 - "$OUT" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
