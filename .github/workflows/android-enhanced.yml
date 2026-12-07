@@ -9,6 +9,12 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, unlocked]
+    env:
+      EDITION: ${{ matrix.edition }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -34,9 +40,10 @@ jobs:
           values = [env.get(x, '').lower() == 'true' for x in ('HAS_KEYSTORE','HAS_STORE_PASSWORD','HAS_KEY_PASSWORD','HAS_ALIAS')]
           assert all(values) or not any(values), 'Incomplete Android signing secrets'
           stable = all(values)
-          package = 'com.joebravo123.shpd.enhanced' + ('' if stable else '.preview')
+          unlocked = env['EDITION'] == 'unlocked'
+          package = 'com.joebravo123.shpd.enhanced' + ('.unlocked' if unlocked else '') + ('' if stable else '.preview')
           channel = 'signed' if stable else 'test-signed'
-          label = '破碎的像素地牢·增强版' + ('' if stable else '·测试')
+          label = '破碎的像素地牢·增强版' + ('·全解锁' if unlocked else '') + ('' if stable else '·测试')
           replace('settings.gradle', "include ':ios'", '// iOS excluded for Android CI')
           replace('settings.gradle', "include ':desktop'", '// Desktop excluded for Android CI')
           replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")
@@ -58,6 +65,9 @@ jobs:
                   print(k+'='+v, file=out)
           print('Package:', package, 'Version:', version, 'Compile SDK:', sdk, 'Signing:', channel)
           PY
+      - name: Apply profile-only full unlock
+        if: matrix.edition == 'unlocked'
+        run: python3 ci/android-full-unlock.py
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@v4
         with:
@@ -115,7 +125,7 @@ jobs:
               -dname 'CN=SHPD Enhanced Preview'
           fi
           "$TOOLS/zipalign" -P 16 -f 4 "$APK" "$RUNNER_TEMP/shpd-aligned.apk"
-          OUT="dist/SHPD-$APP_VERSION-Android-enhanced-$(git rev-parse --short HEAD)-$SIGNING_CHANNEL.apk"
+          OUT="dist/SHPD-$APP_VERSION-Android-enhanced-$EDITION-$(git rev-parse --short HEAD)-$SIGNING_CHANNEL.apk"
           "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
             --out "$OUT" "$RUNNER_TEMP/shpd-aligned.apk"
@@ -144,7 +154,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: SHPD-Android-enhanced
+          name: SHPD-Android-enhanced-${{ matrix.edition }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
