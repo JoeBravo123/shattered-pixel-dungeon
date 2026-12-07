@@ -51,12 +51,26 @@ jobs:
                   print(k+'='+v, file=out)
           print('Package:', package, 'Version:', version, 'Compile SDK:', sdk, 'Signing:', channel)
           PY
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+          packages: 'platform-tools'
       - name: Install required Android SDK
         run: |
+          set -euo pipefail
           java -version
-          (set +o pipefail; yes | sdkmanager --licenses >/dev/null)
-          sdkmanager --install "platforms;android-$COMPILE_SDK"
-          sdkmanager --list_installed
+          command -v sdkmanager
+          sdkmanager --version
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          test -d "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          sdkmanager --sdk_root="$SDK_ROOT" --install "platforms;android-$COMPILE_SDK"
+          test -f "$SDK_ROOT/platforms/android-$COMPILE_SDK/android.jar"
+          sdkmanager --sdk_root="$SDK_ROOT" --list_installed
       - name: Compile Android release
         run: |
           chmod +x gradlew
