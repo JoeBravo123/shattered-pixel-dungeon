@@ -2,7 +2,18 @@ name: Build Android enhanced APK
 on:
   push:
     branches: [enhanced]
+    paths-ignore:
+      - 'ios/**'
+      - 'desktop/**'
+      - '.github/workflows/ios-baseline.yml'
+      - 'ENHANCEMENTS.md'
   workflow_dispatch:
+    inputs:
+      edition:
+        description: 'Android edition'
+        type: choice
+        options: [unlocked, standard, both]
+        default: unlocked
 permissions:
   contents: read
 jobs:
@@ -12,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [standard, unlocked]
+        edition: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.edition == 'both' && '["standard","unlocked"]' || github.event_name == 'workflow_dispatch' && inputs.edition == 'standard' && '["standard"]' || '["unlocked"]') }}
     env:
       EDITION: ${{ matrix.edition }}
     steps:
@@ -43,7 +54,7 @@ jobs:
           unlocked = env['EDITION'] == 'unlocked'
           package = 'com.joebravo123.shpd.enhanced' + ('.unlocked' if unlocked else '') + ('' if stable else '.preview')
           channel = 'signed' if stable else 'test-signed'
-          label = '破碎的像素地牢·增强版' + ('·全解锁' if unlocked else '') + ('' if stable else '·测试')
+          label = '破碎的像素地牢·增强版' + ('·全解锁R2' if unlocked else '') + ('' if stable else '·测试')
           replace('settings.gradle', "include ':ios'", '// iOS excluded for Android CI')
           replace('settings.gradle', "include ':desktop'", '// Desktop excluded for Android CI')
           replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")
@@ -67,7 +78,18 @@ jobs:
           PY
       - name: Apply profile-only full unlock
         if: matrix.edition == 'unlocked'
-        run: python3 ci/android-full-unlock.py
+        run: |
+          python3 ci/android-full-unlock.py
+          mkdir -p core/src/test/java/com/shatteredpixel/shatteredpixeldungeon
+          cp ci/android/FullUnlockSmoke.java core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/
+          cat >> core/build.gradle <<'EOF'
+
+          tasks.register("verifyFullUnlockProfile", JavaExec) {
+              dependsOn testClasses
+              classpath = sourceSets.test.runtimeClasspath
+              mainClass = 'com.shatteredpixel.shatteredpixeldungeon.FullUnlockSmoke'
+          }
+          EOF
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@v4
         with:
@@ -90,6 +112,11 @@ jobs:
           sdkmanager --sdk_root="$SDK_ROOT" --install "platforms;android-$COMPILE_SDK" "build-tools;36.0.0"
           test -f "$SDK_ROOT/platforms/android-$COMPILE_SDK/android.jar"
           sdkmanager --sdk_root="$SDK_ROOT" --list_installed
+      - name: Verify full-unlock profile from fresh install and reload
+        if: matrix.edition == 'unlocked'
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:verifyFullUnlockProfile --no-daemon --stacktrace
       - name: Compile Android release
         run: |
           chmod +x gradlew

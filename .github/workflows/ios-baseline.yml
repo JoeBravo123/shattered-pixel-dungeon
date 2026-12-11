@@ -2,6 +2,12 @@ name: Build iOS enhanced IPA
 on:
   push:
     branches: [enhanced]
+    paths-ignore:
+      - 'android/**'
+      - 'ci/android-full-unlock.py'
+      - 'ci/android/**'
+      - '.github/workflows/android-enhanced.yml'
+      - 'ENHANCEMENTS.md'
   workflow_dispatch:
 permissions:
   contents: read
