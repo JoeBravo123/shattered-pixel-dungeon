@@ -212,6 +212,7 @@ public class Dungeon {
 	public static String customSeedText = "";
 	public static long seed;
 	public static long seedPreviewId;
+	public static String seedPreviewStatus = "";
 	public static long lastPlayed;
 
 	//we initialize the seed separately so that things like interlevelscene can access it early
@@ -635,6 +636,8 @@ public class Dungeon {
 			bundle.put( VERSION, version = Game.versionCode );
 			bundle.put( SEED, seed );
 			if (seedPreviewId != 0) bundle.put("enhancement_seed_preview_id", seedPreviewId);
+			if (!seedPreviewStatus.isEmpty()) bundle.put("enhancement_seed_preview_status", seedPreviewStatus);
+			InitialSeedPreview.storeFallback(save,bundle);
 			bundle.put( CUSTOM_SEED, customSeedText );
 			bundle.put( DAILY, daily );
 			bundle.put( DAILY_REPLAY, dailyReplay );
@@ -738,6 +741,8 @@ public class Dungeon {
 
 		seed = bundle.contains( SEED ) ? bundle.getLong( SEED ) : DungeonSeed.randomSeed();
 		seedPreviewId = bundle.contains("enhancement_seed_preview_id") ? bundle.getLong("enhancement_seed_preview_id") : 0;
+		seedPreviewStatus = bundle.contains("enhancement_seed_preview_status") ? bundle.getString("enhancement_seed_preview_status") : "";
+		InitialSeedPreview.restoreFallback(save,bundle);
 		customSeedText = bundle.getString( CUSTOM_SEED );
 		daily = bundle.getBoolean( DAILY );
 		dailyReplay = bundle.getBoolean( DAILY_REPLAY );
@@ -853,6 +858,7 @@ public class Dungeon {
 		if (InitialSeedPreview.simulating()) throw new IllegalStateException("Unexpected game save during seed preview");
 
 		if (deleteLevels) {
+			InitialSeedPreview.removeSlotCache(save);
 			String folder = GamesInProgress.gameFolder(save);
 			for (String file : FileUtils.filesInDir(folder)){
 				if (file.contains("depth")){

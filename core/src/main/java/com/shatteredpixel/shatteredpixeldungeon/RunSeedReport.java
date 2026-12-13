@@ -135,7 +135,8 @@ public final class RunSeedReport {
 		if(depth==0) return overview();
 		Bundle predicted=InitialSeedPreview.floor(depth,branch);
 		if(!Dungeon.levelHasBeenGenerated(depth,branch)) {
-			if(predicted==null) return Enhancements.tr("该层尚未生成。当前存档没有开局分析缓存。","Not generated. This run has no initial seed cache.");
+			if(predicted==null) return Enhancements.tr("该层尚未生成，暂无预测。","Not generated; no forecast for this floor.")
+					+"\n\n"+InitialSeedPreview.statusText();
 			StringBuilder preview=new StringBuilder(Enhancements.tr("开局种子预测（实际生成可能不同）","Initial seed prediction (actual generation may differ)"));
 			String[] entries=predicted.getStringArray("entries");
 			format(preview,entries);
@@ -196,9 +197,9 @@ public final class RunSeedReport {
 				cached=true;
 			}
 		}
-		if(!cached) {
+		{
 			for(int d=1;d<=25;d++) {
-				if(!Dungeon.levelHasBeenGenerated(d,0)) continue;
+				if(floors[d]!=null || !Dungeon.levelHasBeenGenerated(d,0)) continue;
 				try {
 					if(d==Dungeon.depth && Dungeon.branch==0) {
 						Level level=Dungeon.level;
@@ -214,6 +215,8 @@ public final class RunSeedReport {
 		StringBuilder out=new StringBuilder(cached
 				?Enhancements.tr("开局预测 · 实际结果可能不同","Initial forecast · actual results may differ")
 				:Enhancements.tr("无开局缓存，仅显示已有楼层记录","No initial cache · available floor records only"));
+		String status=InitialSeedPreview.statusText();
+		if(!status.isEmpty()) out.append("\n").append(status);
 		int catalyst=0,imp=0;
 		for(int d=1;d<=25;d++) {
 			if(catalyst==0 && hasCatalyst(floors[d])) catalyst=d;

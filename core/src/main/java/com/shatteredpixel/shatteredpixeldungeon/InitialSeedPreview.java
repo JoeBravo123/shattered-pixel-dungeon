@@ -53,26 +53,48 @@ public final class InitialSeedPreview {
 	public static volatile boolean vaultPhase;
 	private static Bundle memory;
 	private static long memoryId;
+	private static int memorySlot = -1;
+	private static boolean pendingPersist;
+	private static long failedReadId;
+	private static String cacheIssue = "";
 	public static boolean simulating() { return Boolean.TRUE.equals(sim.get()); }
 
 	public static void prepareNewRun() {
 		Dungeon.seedPreviewId = 0;
-		memory = null; memoryId = 0;
-		if (!Enhancements.Feature.SEED_REPORT.enabled() || Dungeon.hero != null ||
-				Dungeon.daily || Dungeon.dailyReplay || GamesInProgress.curSlot < 1 ||
-				GamesInProgress.selectedClass == null) return;
+		Dungeon.seedPreviewStatus = "";
+		clearMemory();
+		if (Dungeon.hero != null || GamesInProgress.curSlot < 1 ||
+				GamesInProgress.selectedClass == null) {
+			Dungeon.seedPreviewStatus = "invalid-start";
+			return;
+		}
+		// A new run owns this slot. Never reuse the previous run's preview.
+		removeSlotCache(GamesInProgress.curSlot);
+		if (!Enhancements.Feature.SEED_REPORT.enabled()) {
+			Dungeon.seedPreviewStatus = "disabled";
+			return;
+		}
+		if (Dungeon.daily || Dungeon.dailyReplay) {
+			Dungeon.seedPreviewStatus = "daily";
+			return;
+		}
 		final long seed = Dungeon.seed;
 		final String seedText = Dungeon.customSeedText;
 		final int slot = GamesInProgress.curSlot;
 		final int challenges = SPDSettings.challenges();
 		final String heroClass = GamesInProgress.selectedClass.name();
-		final long id = (System.currentTimeMillis() ^ System.nanoTime()) | 1L;
+		// Keep the token exactly representable by JSON implementations using doubles.
+		final long id = ((System.currentTimeMillis() ^ System.nanoTime()) & 0x1fffffffffffffL) | 1L;
 		Bundle result = new Bundle();
 		result.put("format", FORMAT);
 		result.put("game_version", Game.versionCode);
 		result.put("seed", seed); result.put("class", heroClass);
 		result.put("challenges", challenges); result.put("id", id);
 		boolean complete = false, rngScoped = false, fileScoped = false;
+		int completedFloors = 0;
+		int activeFloor = 0;
+		int impFloor = 0, catalystFloor = 0;
+		String failure = "";
 		try {
 			sim.set(true); progress = 1;
 			Random.beginPreview(seed); rngScoped = true;
@@ -81,15 +103,25 @@ public final class InitialSeedPreview {
 			Dungeon.init();
 			result.put("trinkets", peekTrinkets());
 			boolean ghost=false, wandmaker=false;
-			int impFloor=0, catalystFloor=0;
 			long start=System.nanoTime();
 			for (int depth=1; depth<=25; depth++) {
 				progress = depth;
-				if (Thread.currentThread().isInterrupted() || System.nanoTime()-start>30_000_000_000L)
-					throw new IllegalStateException("Seed analysis budget exhausted");
+				activeFloor = depth;
+				if (Thread.currentThread().isInterrupted())
+					throw new IllegalStateException("interrupted");
+				if (System.nanoTime()-start>60_000_000_000L)
+					throw new IllegalStateException("budget-exhausted");
 				Dungeon.depth = depth; Dungeon.branch = 0;
 				Level level = Dungeon.newLevel();
-				ArrayList<String> lines = new ArrayList<>(Arrays.asList(RunSeedReport.capture(level)));
+				ArrayList<String> lines;
+				try {
+					lines = new ArrayList<>(Arrays.asList(RunSeedReport.capture(level)));
+				} catch (RuntimeException | LinkageError ex) {
+					// A failed report extraction must not invalidate the rest of level generation.
+					failure = "capture:" + depth + ":" + errorKind(ex);
+					Game.reportException(new RuntimeException("Seed report capture failed at floor "+depth, ex));
+					continue;
+				}
 				if (!ghost && Ghost.Quest.weapon != null && Ghost.Quest.armor != null) {
 					RunSeedReport.append(lines,Ghost.Quest.weapon,-1,"GHOST",Ghost.Quest.enchant == null ? "" : Ghost.Quest.enchant.getClass().getName());
 					RunSeedReport.append(lines,Ghost.Quest.armor,-1,"GHOST",Ghost.Quest.glyph == null ? "" : Ghost.Quest.glyph.getClass().getName());
@@ -104,12 +136,11 @@ public final class InitialSeedPreview {
 				Bundle floor = new Bundle();
 				floor.put("width", level.width()); floor.put("entries", lines.toArray(new String[0]));
 				result.put("floor_"+depth, floor);
+				completedFloors++;
 			}
-			result.put("imp_floor",impFloor);
-			result.put("catalyst_floor",catalystFloor);
-			// Mainline results must survive optional branch failure.
-			complete = true;
-			if (impFloor>0) {
+			// Only replay the optional branch after all mainline floors succeeded.
+			complete = completedFloors == 25;
+			if (complete && impFloor>0) {
 				vaultPhase=true;
 				try {
 					Bundle vault=previewVault(impFloor,seed,seedText);
@@ -119,7 +150,8 @@ public final class InitialSeedPreview {
 				} finally { vaultPhase=false; }
 			}
 		} catch (RuntimeException | LinkageError ex) {
-			Game.reportException(new RuntimeException("Initial seed preview failed", ex));
+			failure = "generation:" + activeFloor + ":" + errorKind(ex);
+			Game.reportException(new RuntimeException("Initial seed preview failed at floor "+activeFloor, ex));
 		} finally {
 			try {
 				Dungeon.level = null; Dungeon.hero = null;
@@ -133,14 +165,117 @@ public final class InitialSeedPreview {
 			}
 		}
 		// Caller now executes the original Dungeon.init and first-floor generation.
-		if (complete) {
-			try {
-				FileUtils.bundleToFile(GamesInProgress.gameFolder(slot)+NAME,result);
-				Dungeon.seedPreviewId = id; memory = result; memoryId = id;
-			} catch (IOException | RuntimeException ex) {
-				Game.reportException(new RuntimeException("Unable to cache seed preview",ex));
+		result.put("imp_floor",impFloor);
+		result.put("catalyst_floor",catalystFloor);
+		result.put("floor_count",completedFloors);
+		Dungeon.seedPreviewStatus = complete ? "complete" :
+				(failure.isEmpty() ? "partial:" + completedFloors : failure);
+		if (completedFloors > 0) {
+			// Publish successful floors even if a later floor or the cache write failed.
+			result.put("status", Dungeon.seedPreviewStatus);
+			Dungeon.seedPreviewId = id;
+			memory = result; memoryId = id; memorySlot = slot;
+			pendingPersist = true;
+			persistPending(slot);
+		}
+	}
+
+	private static String errorKind(Throwable ex) {
+		if ("budget-exhausted".equals(ex.getMessage())) return "budget-exhausted";
+		if ("interrupted".equals(ex.getMessage())) return "interrupted";
+		return ex.getClass().getSimpleName();
+	}
+
+	private static void clearMemory() {
+		memory = null; memoryId = 0; memorySlot = -1;
+		pendingPersist = false; failedReadId = 0; cacheIssue = "";
+	}
+
+	public static void removeSlotCache(int slot) {
+		if (slot < 1 || simulating()) return;
+		if (memorySlot == slot) clearMemory();
+		try {
+			String path = GamesInProgress.gameFolder(slot)+NAME;
+			FileUtils.deleteFile(path);
+			FileUtils.deleteFile(path+".spdtmp");
+		} catch (RuntimeException ex) {
+			Game.reportException(new RuntimeException("Unable to clear previous seed preview",ex));
+		}
+	}
+
+	private static boolean matches(Bundle b, long id, long seed, int challenges, String heroClass) {
+		return b != null && !b.isNull() && b.getInt("format")==FORMAT
+				&& b.getInt("game_version")==Game.versionCode && b.getLong("id")==id
+				&& b.getLong("seed")==seed && b.getInt("challenges")==challenges
+				&& heroClass.equals(b.getString("class"));
+	}
+
+	private static void persistPending(int slot) {
+		if (!pendingPersist || memory == null || memorySlot != slot ||
+				memoryId != Dungeon.seedPreviewId || simulating()) return;
+		try {
+			String path = GamesInProgress.gameFolder(slot)+NAME;
+			FileUtils.bundleToFile(path,memory);
+			// FileUtils may not propagate a failed Bundle.write. Verify the actual on-disk bundle.
+			Bundle written = FileUtils.bundleFromFile(path);
+			if (!matches(written,memoryId,memory.getLong("seed"),
+					memory.getInt("challenges"),memory.getString("class")))
+				throw new IOException("Seed preview readback mismatch");
+			for(int depth=1; depth<=25; depth++) {
+				String key="floor_"+depth;
+				if(memory.contains(key) && (!written.contains(key) ||
+						!Arrays.equals(memory.getBundle(key).getStringArray("entries"),
+								written.getBundle(key).getStringArray("entries"))))
+					throw new IOException("Missing or damaged seed preview floor "+depth);
+			}
+			pendingPersist = false;
+			cacheIssue = "";
+		} catch (IOException | RuntimeException ex) {
+			cacheIssue = "write:" + errorKind(ex);
+			Game.reportException(new RuntimeException("Unable to cache seed preview",ex));
+		}
+	}
+
+	// If the sidecar cannot be persisted, preserve the already-generated results in the game bundle.
+	static void storeFallback(int slot, Bundle game) {
+		persistPending(slot);
+		if (pendingPersist && memory != null && memorySlot == slot && memoryId == Dungeon.seedPreviewId)
+			game.put("enhancement_seed_preview_fallback", memory);
+	}
+
+	static void restoreFallback(int slot, Bundle game) {
+		clearMemory();
+		if (Dungeon.seedPreviewId != 0 && game.contains("enhancement_seed_preview_fallback")) {
+			Bundle b=game.getBundle("enhancement_seed_preview_fallback");
+			if (!b.isNull() && b.getLong("id")==Dungeon.seedPreviewId) {
+				memory=b; memoryId=Dungeon.seedPreviewId; memorySlot=slot;
+				pendingPersist=true;
 			}
 		}
+	}
+
+	public static String statusText() {
+		Bundle b = cache();
+		String status = Dungeon.seedPreviewStatus;
+		int n=0;
+		if(b!=null) {
+			for(int depth=1;depth<=25;depth++) if(b.contains("floor_"+depth)) n++;
+			if(n==25) return "";
+			if(b.contains("status")) status=b.getString("status");
+		}
+		String reason;
+		if("disabled".equals(status)) reason=Enhancements.tr("开局时未开启种子分析。","Seed analysis was off when this run began.");
+		else if("daily".equals(status)) reason=Enhancements.tr("每日挑战不支持预测。","Daily runs do not support predictions.");
+		else if("invalid-start".equals(status)) reason=Enhancements.tr("开局条件不满足。","Invalid new-run state.");
+		else if(status.startsWith("generation:") || status.startsWith("capture:")) {
+			String[] parts=status.split(":",3);
+			String error=parts.length>2?parts[2]:"";
+			reason=Enhancements.tr("预分析在第 ","Preview failed at floor ")+parts[1]+
+					Enhancements.tr(" 层：",": ")+
+					("budget-exhausted".equals(error)?Enhancements.tr("超过时间预算","time budget exhausted"):error);
+		} else if(!cacheIssue.isEmpty()) reason=Enhancements.tr("缓存不可用：","Cache unavailable: ")+cacheIssue;
+		else reason=Enhancements.tr("没有有效的开局预测记录。","No valid initial forecast.");
+		return (b!=null?Enhancements.tr("已保留预测 ","Retained forecast ")+n+"/25. ":"")+reason;
 	}
 	// Identical setup on both passes. No extra RNG draws from the live adventure.
 	private static String[] peekTrinkets() {
@@ -231,16 +366,25 @@ public final class InitialSeedPreview {
 		return !data.isNull() && data.getInt("floor")==depth ? data : null;
 	}
 	private static Bundle cache() {
-		if (Dungeon.seedPreviewId==0 || Dungeon.hero==null || Dungeon.daily || Dungeon.dailyReplay ||
-				Dungeon.initialVersion!=Game.versionCode) return null;
+		if (Dungeon.seedPreviewId==0 || Dungeon.hero==null || Dungeon.daily || Dungeon.dailyReplay) return null;
+		if (Dungeon.initialVersion!=Game.versionCode) {cacheIssue="version"; return null;}
+		int slot=GamesInProgress.curSlot;
 		try {
-			Bundle b=memoryId==Dungeon.seedPreviewId?memory:null;
-			if (b==null) b=FileUtils.bundleFromFile(GamesInProgress.gameFolder(GamesInProgress.curSlot)+NAME);
-			if (b==null || b.isNull() || b.getInt("format")!=FORMAT || b.getInt("game_version")!=Game.versionCode ||
-					b.getLong("id")!=Dungeon.seedPreviewId || b.getLong("seed")!=Dungeon.seed ||
-					b.getInt("challenges")!=Dungeon.challenges || !Dungeon.hero.heroClass.name().equals(b.getString("class"))) return null;
-			memory=b; memoryId=Dungeon.seedPreviewId; return b;
-		} catch(IOException | RuntimeException ex) {return null;}
+			Bundle b=memoryId==Dungeon.seedPreviewId && memorySlot==slot?memory:null;
+			if (b==null) {
+				if (failedReadId==Dungeon.seedPreviewId) return null;
+				b=FileUtils.bundleFromFile(GamesInProgress.gameFolder(slot)+NAME);
+			}
+			if (!matches(b,Dungeon.seedPreviewId,Dungeon.seed,Dungeon.challenges,Dungeon.hero.heroClass.name())) {
+				cacheIssue="identity-mismatch"; failedReadId=Dungeon.seedPreviewId;
+				return null;
+			}
+			memory=b; memoryId=Dungeon.seedPreviewId; memorySlot=slot; return b;
+		} catch(IOException | RuntimeException ex) {
+			cacheIssue="read:"+errorKind(ex); failedReadId=Dungeon.seedPreviewId;
+			Game.reportException(new RuntimeException("Unable to read seed preview",ex));
+			return null;
+		}
 	}
 	public static Bundle floor(int depth,int branch) {
 		if (branch!=0 || depth<1 || depth>25) return null;
