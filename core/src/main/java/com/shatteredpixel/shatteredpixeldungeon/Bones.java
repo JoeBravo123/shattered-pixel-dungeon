@@ -152,6 +152,11 @@ public class Bones {
 	}
 
 	public static ArrayList<Item> get() {
+		// Remains belong to real play, not to the seed. Previewing a floor must
+		// neither load/mutate the static remains state nor consume bones.dat.
+		// The actual generated floor snapshot will include any real remains.
+		if (InitialSeedPreview.simulating()) return null;
+
 		//daily runs do not interact with remains
 		if (Dungeon.daily){
 			return null;

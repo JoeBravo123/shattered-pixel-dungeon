@@ -183,7 +183,19 @@ public final class InitialSeedPreview {
 	private static String errorKind(Throwable ex) {
 		if ("budget-exhausted".equals(ex.getMessage())) return "budget-exhausted";
 		if ("interrupted".equals(ex.getMessage())) return "interrupted";
-		return ex.getClass().getSimpleName();
+		String message=ex.getMessage();
+		String detail=ex.getClass().getSimpleName();
+		if(message!=null && !message.isEmpty()) {
+			message=message.replace('\n',' ').replace('\r',' ');
+			detail+=" ("+message.substring(0,Math.min(140,message.length()))+")";
+		}
+		StackTraceElement[] trace=ex.getStackTrace();
+		if(trace.length>0) {
+			String cls=trace[0].getClassName();
+			detail+=" @ "+cls.substring(cls.lastIndexOf('.')+1)+"."+trace[0].getMethodName();
+			if(trace[0].getLineNumber()>0) detail+=":"+trace[0].getLineNumber();
+		}
+		return detail;
 	}
 
 	private static void clearMemory() {

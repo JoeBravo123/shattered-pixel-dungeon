@@ -63,11 +63,58 @@ public final class FullUnlockSmoke {
             require(Catalog.useCount(item)==7, "usage counter was reset");
             require(Bestiary.encounterCount(entity)==9, "encounter counter was reset");
             System.out.println("FULL_UNLOCK_PROFILE_PASS: fresh load, persisted flags, reload, counters");
+            verifyDeathRemainsIsolation(dir);
         } finally {
             java.nio.file.Files.walk(dir).sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
                 try { java.nio.file.Files.deleteIfExists(p); } catch(java.io.IOException e) { throw new RuntimeException(e); }
             });
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyDeathRemainsIsolation(Path dir) throws Exception {
+        // Reproduce death on floor 3, then speculative generation reaching floor 3.
+        Bundle remains = new Bundle();
+        remains.put("level", 3);
+        remains.put("branch", 0);
+        remains.put("hero_class", HeroClass.WARRIOR);
+        FileUtils.bundleToFile("bones.dat", remains);
+        byte[] before = java.nio.file.Files.readAllBytes(dir.resolve("bones.dat"));
+        Dungeon.daily = Dungeon.dailyReplay = false;
+        Dungeon.challenges = 0;
+        Dungeon.customSeedText = "";
+        Dungeon.branch = 0;
+        java.lang.reflect.Field field = InitialSeedPreview.class.getDeclaredField("sim");
+        field.setAccessible(true);
+        ThreadLocal<Boolean> scope = (ThreadLocal<Boolean>) field.get(null);
+        scope.set(true);
+        FileUtils.beginPreviewReadOnly();
+        try {
+            require(InitialSeedPreview.simulating(), "preview scope missing");
+            boolean blocked = false;
+            try { FileUtils.bundleToFile("bones.dat", new Bundle()); }
+            catch (IllegalStateException expected) { blocked = true; }
+            require(blocked, "preview write guard disabled");
+            for (int pass=0; pass<2; pass++) {
+                for (int depth=1; depth<=25; depth++) {
+                    Dungeon.depth = depth;
+                    require(Bones.get()==null, "preview consumed death remains at "+depth);
+                }
+            }
+            require(java.util.Arrays.equals(before, java.nio.file.Files.readAllBytes(dir.resolve("bones.dat"))),
+                    "preview modified bones.dat");
+        } finally {
+            FileUtils.endPreviewReadOnly();
+            scope.remove();
+        }
+        Dungeon.depth = 3;
+        java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.Item> loot = Bones.get();
+        require(loot!=null && loot.size()==1 &&
+                loot.get(0) instanceof com.shatteredpixel.shatteredpixeldungeon.items.remains.SealShard,
+                "real floor lost death remains");
+        require(FileUtils.bundleFromFile("bones.dat").getInt("level")==0, "real floor did not consume remains");
+        require(Bones.get()==null, "remains consumed twice");
+        System.out.println("SEED_PREVIEW_BONES_PASS: repeated preview preserved floor-3 remains; real generation consumed once");
     }
 
     private static void verify() {
