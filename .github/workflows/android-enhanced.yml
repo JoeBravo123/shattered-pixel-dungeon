@@ -54,7 +54,7 @@ jobs:
           unlocked = env['EDITION'] == 'unlocked'
           package = 'com.joebravo123.shpd.enhanced' + ('.unlocked' if unlocked else '') + ('' if stable else '.preview')
           channel = 'signed' if stable else 'test-signed'
-          label = '破碎的像素地牢·增强版' + ('·全解锁R4' if unlocked else '') + ('' if stable else '·测试')
+          label = '破碎的像素地牢·增强版' + ('·全解锁R5' if unlocked else '') + ('' if stable else '·测试')
           replace('settings.gradle', "include ':ios'", '// iOS excluded for Android CI')
           replace('settings.gradle', "include ':desktop'", '// Desktop excluded for Android CI')
           replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")

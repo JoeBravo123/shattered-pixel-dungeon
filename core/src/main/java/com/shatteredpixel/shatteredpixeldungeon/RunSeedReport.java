@@ -34,6 +34,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfAwareness;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
@@ -66,10 +68,7 @@ public final class RunSeedReport {
 			}
 		}
 		for(Blob blob:level.blobs.values()) if(blob instanceof SacrificialFire) append(lines,((SacrificialFire)blob).previewPrize(),-1,"FIRE");
-		if(level instanceof RegularLevel) for(Room room:((RegularLevel)level).rooms()) {
-			String cls=room.getClass().getName();
-			if(special(cls)) lines.add("R|"+cls+"|"+room.left+"|"+room.top);
-		}
+		lines.addAll(captureRooms(level));
 		if(Dungeon.branch==0 && hasImpRoom(level))
 			for(Item reward:Imp.Quest.rewardOptions) append(lines,reward,-1,"IMP");
 		Collections.sort(lines);
@@ -105,6 +104,79 @@ public final class RunSeedReport {
 		if(!b.contains(key)) return new Bundle[0];
 		Bundle[] result=b.getBundleArray(key); return result==null? new Bundle[0]:result;
 	}
+	private static boolean wellRoom(String cls) {
+		return cls.equals(PREFIX+"levels.rooms.special.MagicWellRoom") ||
+				cls.equals(PREFIX+"levels.rooms.secret.SecretWellRoom");
+	}
+	private static boolean wellWater(String cls) {
+		return cls.equals(WaterOfHealth.class.getName()) || cls.equals(WaterOfAwareness.class.getName());
+	}
+	// Blob cells are authoritative; room.center() may draw RNG and is not the actual well position.
+	static boolean wellInRoom(int[] cur,int start,int width,int left,int top,int right,int bottom) {
+		if(cur==null || width<=0 || start<0) return false;
+		for(int i=0;i<cur.length;i++) if(cur[i]>0) {
+			int x=(start+i)%width, y=(start+i)/width;
+			if(x>left && x<right && y>top && y<bottom) return true;
+		}
+		return false;
+	}
+	private static String roomEntry(String cls,int left,int top,String water) {
+		String entry="R|"+cls+"|"+left+"|"+top;
+		return water.isEmpty()?entry:entry+"|"+water;
+	}
+	private static ArrayList<String> captureRooms(Level level) {
+		ArrayList<String> lines=new ArrayList<>();
+		if(level instanceof RegularLevel) for(Room room:((RegularLevel)level).rooms()) {
+			String cls=room.getClass().getName();
+			if(!special(cls)) continue;
+			String water="";
+			if(wellRoom(cls)) for(Blob blob:level.blobs.values()) {
+				String type=blob.getClass().getName();
+				if(wellWater(type) && wellInRoom(blob.cur,0,level.width(),room.left,room.top,room.right,room.bottom)) {
+					water=type;
+					break;
+				}
+			}
+			lines.add(roomEntry(cls,room.left,room.top,water));
+		}
+		return lines;
+	}
+	private static ArrayList<String> savedRooms(Bundle level) {
+		ArrayList<String> lines=new ArrayList<>();
+		Bundle[] blobs=array(level,"blobs");
+		for(Bundle room:array(level,"rooms")) {
+			String cls=room.getString("__className");
+			if(!special(cls)) continue;
+			int left=room.getInt("left"), top=room.getInt("top");
+			String water="";
+			if(wellRoom(cls)) for(Bundle blob:blobs) {
+				String type=blob.getString("__className");
+				if(wellWater(type) && blob.contains("cur") &&
+						wellInRoom(blob.getIntArray("cur"),blob.getInt("start"),level.getInt("width"),
+								left,top,room.getInt("right"),room.getInt("bottom"))) {
+					water=type;
+					break;
+				}
+			}
+			lines.add(roomEntry(cls,left,top,water));
+		}
+		return lines;
+	}
+	// Recover types in old snapshots only when the original room still has matching live/saved water.
+	// Never substitute a speculative water type for an actual room, and never erase an original type.
+	static String[] enrichWellRooms(String[] entries,java.util.List<String> rooms) {
+		if(entries==null) return null;
+		String[] result=entries.clone();
+		for(int i=0;i<result.length;i++) {
+			String[] v=result[i].split("\\|",-1);
+			if(v.length!=4 || !v[0].equals("R") || !wellRoom(v[1])) continue;
+			for(String room:rooms) if(room.startsWith(result[i]+"|")) {
+				String type=room.substring(result[i].length()+1);
+				if(wellWater(type)) {result[i]=room;break;}
+			}
+		}
+		return result;
+	}
 	private static String[] readSaved(Bundle level) {
 		ArrayList<String> lines=new ArrayList<>();
 		for(Bundle heap:array(level,"heaps")) {
@@ -113,10 +185,7 @@ public final class RunSeedReport {
 				lines.add("I|"+cls+"|"+heap.getInt("pos")+"|"+heap.getString("type")+"|"+item.getInt("quantity")+"|"+item.getInt("level")+"|"+item.getBoolean("cursed"));
 			}
 		}
-		for(Bundle room:array(level,"rooms")) {
-			String cls=room.getString("__className");
-			if(special(cls)) lines.add("R|"+cls+"|"+room.getInt("left")+"|"+room.getInt("top"));
-		}
+		lines.addAll(savedRooms(level));
 		Collections.sort(lines); return lines.toArray(new String[0]);
 	}
 	private static String label(String cls) {
@@ -147,14 +216,14 @@ public final class RunSeedReport {
 		if(depth==Dungeon.depth && branch==Dungeon.branch) {
 			Level level=Dungeon.level; width=level.width();
 			initial=level.enhancementSeedSnapshot!=null;
-			entries=initial?level.enhancementSeedSnapshot:capture(level);
+			entries=initial?enrichWellRooms(level.enhancementSeedSnapshot,captureRooms(level)):capture(level);
 		} else {
 			try {
 				Bundle level=FileUtils.bundleFromFile(GamesInProgress.depthFile(GamesInProgress.curSlot,depth,branch)).getBundle("level");
 				if(level.isNull()) return Enhancements.tr("存档数据不可用。","Saved floor unavailable.");
 				width=level.getInt("width");
 				initial=level.contains("enhancement_seed_snapshot");
-				entries=initial?level.getStringArray("enhancement_seed_snapshot"):readSaved(level);
+				entries=initial?enrichWellRooms(level.getStringArray("enhancement_seed_snapshot"),savedRooms(level)):readSaved(level);
 				saved=true;
 			} catch(IOException | RuntimeException ex) {return Enhancements.tr("无法读取该层存档。","Unable to read saved floor.");}
 		}
@@ -296,7 +365,7 @@ public final class RunSeedReport {
 				rewards=new ArrayList<>();
 		for(String line:entries) {
 			String[] v=line.split("\\|",-1);
-			if(v.length==4 && v[0].equals("R")) {
+			if((v.length==4 || v.length==5) && v[0].equals("R")) {
 				(v[1].contains(".secret.")?secrets:rooms).add(line);
 			} else if((v.length==7 || v.length==8) && v[0].equals("I")) {
 				String cls=v[1];
@@ -344,8 +413,13 @@ public final class RunSeedReport {
 					if(Boolean.parseBoolean(v[6])) out.append(Enhancements.tr(" [诅咒]"," [cursed]"));
 					if(!v[3].equals("HEAP") && !v[3].equals("TRINKET")) out.append(" ").append(sourceLabel(v[3]));
 				} catch(NumberFormatException ignored) {}
-			} else if(v.length==4 && v[0].equals("R")) {
+			} else if((v.length==4 || v.length==5) && v[0].equals("R")) {
 				out.append("\n").append(label(v[1]));
+				if(wellRoom(v[1])) {
+					String water=v.length==5 && wellWater(v[4])?label(v[4]):
+							Enhancements.tr("类型未记录","type not recorded");
+					out.append(" (").append(water).append(")");
+				}
 			}
 		}
 	}

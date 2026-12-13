@@ -64,6 +64,7 @@ public final class FullUnlockSmoke {
             require(Bestiary.encounterCount(entity)==9, "encounter counter was reset");
             System.out.println("FULL_UNLOCK_PROFILE_PASS: fresh load, persisted flags, reload, counters");
             verifyDeathRemainsIsolation(dir);
+            verifyWellRoomRecords();
         } finally {
             java.nio.file.Files.walk(dir).sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
                 try { java.nio.file.Files.deleteIfExists(p); } catch(java.io.IOException e) { throw new RuntimeException(e); }
@@ -115,6 +116,26 @@ public final class FullUnlockSmoke {
         require(FileUtils.bundleFromFile("bones.dat").getInt("level")==0, "real floor did not consume remains");
         require(Bones.get()==null, "remains consumed twice");
         System.out.println("SEED_PREVIEW_BONES_PASS: repeated preview preserved floor-3 remains; real generation consumed once");
+    }
+
+    private static void verifyWellRoomRecords() {
+        int[] health=new int[100], awareness=new int[100];
+        health[22]=1; awareness[77]=1;
+        require(RunSeedReport.wellInRoom(health,0,10,1,1,4,4),"health room position");
+        require(!RunSeedReport.wellInRoom(awareness,0,10,1,1,4,4),"other well leaked into room");
+        require(RunSeedReport.wellInRoom(new int[]{1},77,10,6,6,9,9),"saved trimmed blob position");
+        String prefix="com.shatteredpixel.shatteredpixeldungeon.";
+        String room="R|"+prefix+"levels.rooms.special.MagicWellRoom|1|1";
+        String secret="R|"+prefix+"levels.rooms.secret.SecretWellRoom|6|6";
+        String typed=room+"|"+prefix+"actors.blobs.WaterOfHealth";
+        String typedSecret=secret+"|"+prefix+"actors.blobs.WaterOfAwareness";
+        String[] original={room,secret};
+        String[] enriched=RunSeedReport.enrichWellRooms(original,java.util.Arrays.asList(typed,typedSecret));
+        require(enriched[0].equals(typed) && enriched[1].equals(typedSecret),"well type recovery");
+        require(original[0].equals(room),"original snapshot mutated");
+        require(RunSeedReport.enrichWellRooms(enriched,java.util.Collections.<String>emptyList())[0].equals(typed),"used well type erased");
+        require(RunSeedReport.enrichWellRooms(original,java.util.Collections.<String>emptyList())[0].equals(room),"invented absent well");
+        System.out.println("SEED_PREVIEW_WELLS_PASS: room mapping, saved blob offsets, legacy snapshots");
     }
 
     private static void verify() {
