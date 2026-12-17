@@ -54,7 +54,7 @@ jobs:
           unlocked = env['EDITION'] == 'unlocked'
           package = 'com.joebravo123.shpd.enhanced' + ('.unlocked' if unlocked else '') + ('' if stable else '.preview')
           channel = 'signed' if stable else 'test-signed'
-          label = '破碎的像素地牢·增强版' + ('·全解锁R5' if unlocked else '') + ('' if stable else '·测试')
+          label = '破碎的像素地牢·增强版' + ('·全解锁R6' if unlocked else '') + ('' if stable else '·测试')
           replace('settings.gradle', "include ':ios'", '// iOS excluded for Android CI')
           replace('settings.gradle', "include ':desktop'", '// Desktop excluded for Android CI')
           replace('android/build.gradle', 'applicationId appPackageName', "applicationId '" + package + "'")
@@ -152,7 +152,7 @@ jobs:
               -dname 'CN=SHPD Enhanced Preview'
           fi
           "$TOOLS/zipalign" -P 16 -f 4 "$APK" "$RUNNER_TEMP/shpd-aligned.apk"
-          OUT="dist/SHPD-$APP_VERSION-Android-enhanced-$EDITION-$(git rev-parse --short HEAD)-$SIGNING_CHANNEL.apk"
+          OUT="dist/SHPD-$APP_VERSION-Android-enhanced-e3-r10-$EDITION-$(git rev-parse --short HEAD)-$SIGNING_CHANNEL.apk"
           "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
             --out "$OUT" "$RUNNER_TEMP/shpd-aligned.apk"

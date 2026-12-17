@@ -85,3 +85,9 @@ SeedFinder from the separate toolkit project, future floor / special room predic
 ## E3 R9 — magic well room types
 - Record actual WaterOfHealth/WaterOfAwareness blob class on the matching ordinary or secret well room, based on occupied cells inside room bounds (no RNG draws). Display localized well name in both initial forecasts and actual snapshots. Backward compatible optional fifth room field; legacy generated records can recover types from remaining live/saved blobs, without replacing existing snapshot items or fabricating spent well types. Legacy ungenerated forecasts have no well type until actual generation or a new run.
 - Extend Android JVM smoke with room-cell mapping, saved blob offset and legacy enrichment checks. No gameplay changes.
+
+
+## E3 R10 — upstream v4.0.4
+- Merge upstream release v4.0.4 (2c0f83b57a248008c7db2c54f41c8f2a39c03475, version code 937) and retain R9 enhancement changes, including read-only seed preview, death remains isolation, and well type reporting.
+- Retain bundle identifiers, signing flow, optional persisted snapshots, and profile-only Android unlock. Full-unlock patch anchors checked against merged sources.
+- iOS runtime acceptance baseline: LiveContainer-Ultimate 3.8.15.1. No OpenGL workaround or backend changes.
