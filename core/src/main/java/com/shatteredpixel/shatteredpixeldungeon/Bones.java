@@ -53,6 +53,20 @@ public class Bones {
 	private static Item item;
 	private static HeroClass heroClass;
 
+	// Challenged games receive only the cosmetic remains. Defer the shared
+	// bones.dat write until the actual saved opening has been accepted.
+	private static final ThreadLocal<Boolean> candidate = new ThreadLocal<>();
+	static void beginCandidate() { candidate.set(false); }
+	static void endCandidate() { candidate.remove(); }
+	static void commitCandidate() throws IOException {
+		if (!Boolean.TRUE.equals(candidate.get())) return;
+		Bundle empty = new Bundle();
+		empty.put(LEVEL,0);
+		FileUtils.bundleToFile(BONES_FILE,empty);
+		depth=0;
+		item=null;
+	}
+
 	public static void leave() {
 
 		//remains will usually drop on the floor the hero died on
@@ -190,6 +204,15 @@ public class Bones {
 
 		} else {
 			if (lootAtCurLevel()) {
+
+				if (candidate.get()!=null && Dungeon.challenges!=0) {
+					if (candidate.get()) return null;
+					candidate.set(true);
+					if (heroClass==null) return null;
+					ArrayList<Item> result = new ArrayList<>();
+					result.add(RemainsItem.get(heroClass));
+					return result;
+				}
 
 				Bundle emptyBones = new Bundle();
 				emptyBones.put(LEVEL, 0);

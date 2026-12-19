@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.HuntressSearch;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -84,6 +86,7 @@ public class InterlevelScene extends PixelScene {
 		DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, FALL, RESET, NONE
 	}
 	public static Mode mode;
+	static volatile HuntressSearch hunt;
 
 	public static LevelTransition curTransition = null;
 	public static int returnDepth;
@@ -278,7 +281,19 @@ public class InterlevelScene extends PixelScene {
 		align(loadingText);
 		add(loadingText);
 
-		if (mode == Mode.DESCEND && lastRegion <= 5 && !DeviceCompat.isDebug()){
+		if (hunt!=null) {
+			final HuntressSearch batch=hunt;
+			StyledButton stopButton=new StyledButton(Chrome.Type.TOAST_TR,
+					Enhancements.tr("评完本局停止","Stop after this run"),9) {
+				@Override protected void onClick() {
+					batch.cancel();
+					enable(false);
+				}
+			};
+			stopButton.setSize(stopButton.reqWidth()+12,22);
+			stopButton.setPos(insets.left+(w-stopButton.width())/2f,insets.top+h/2f);
+			add(stopButton);
+		} else if (mode == Mode.DESCEND && lastRegion <= 5 && !DeviceCompat.isDebug()){
 			if (Dungeon.hero == null || (loadingDepth > Statistics.deepestFloor && loadingDepth % 5 == 1)){
 					storyMessage = PixelScene.renderTextBlock(Document.INTROS.pageBody(region), 6);
 					storyMessage.maxWidth( PixelScene.landscape() ? 180 : 125);
@@ -423,7 +438,10 @@ public class InterlevelScene extends PixelScene {
 
 						switch (mode) {
 							case DESCEND:
-								descend();
+								if (hunt!=null) hunt.run(new HuntressSearch.Start() {
+									@Override public void open() throws IOException { descend(); }
+								});
+								else descend();
 								break;
 							case ASCEND:
 								ascend();
@@ -474,7 +492,13 @@ public class InterlevelScene extends PixelScene {
 			waitingTime += Game.elapsed;
 		}
 
-		if (InitialSeedPreview.progress > 0) {
+		if (hunt!=null) {
+			String status=hunt.progress();
+			if (InitialSeedPreview.progress>0) status+="  "+InitialSeedPreview.progress+"/25";
+			if (!status.equals(loadingText.text())) loadingText.text(status);
+			loadingText.setPos(insets.left+(Camera.main.width-insets.left-insets.right-loadingText.width())/2f,
+					loadingText.top());
+		} else if (InitialSeedPreview.progress > 0) {
 			String text = InitialSeedPreview.vaultPhase
 					? Enhancements.tr("宝库预分析中", "Vault preview")
 					: Enhancements.tr("种子分析 ", "Seed analysis ") + InitialSeedPreview.progress + "/25";
@@ -529,7 +553,20 @@ public class InterlevelScene extends PixelScene {
 			}
 			
 			if ((timeLeft -= Game.elapsed) <= 0) {
-				Game.switchScene( GameScene.class );
+				if (hunt==null) {
+					Game.switchScene( GameScene.class );
+				} else {
+					final HuntressSearch done=hunt;
+					hunt=null;
+					if (!done.matched()) mode=Mode.NONE;
+					Game.switchScene(done.matched() ? GameScene.class : StartScene.class,
+							new Game.SceneChangeCallback() {
+						@Override public void beforeCreate() {}
+						@Override public void afterCreate() {
+							Game.scene().addToFront(new WndMessage(done.message()));
+						}
+					});
+				}
 				KeyEvent.clearListeners(); //removes potential listener for continue
 				thread = null;
 				error = null;
@@ -584,7 +621,8 @@ public class InterlevelScene extends PixelScene {
 				} );
 				thread = null;
 				error = null;
-			} else if (thread != null && InitialSeedPreview.progress == 0 && (int)waitingTime == 10){
+				hunt = null;
+			} else if (thread != null && hunt==null && InitialSeedPreview.progress == 0 && (int)waitingTime == 10){
 				waitingTime = 11f;
 				String s = "";
 				for (StackTraceElement t : thread.getStackTrace()){
@@ -824,6 +862,6 @@ public class InterlevelScene extends PixelScene {
 	
 	@Override
 	protected void onBackPressed() {
-		//Do nothing
+		if (hunt!=null) hunt.cancel();
 	}
 }

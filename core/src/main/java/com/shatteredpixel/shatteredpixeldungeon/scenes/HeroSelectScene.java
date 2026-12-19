@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.HuntressSearch;
+import static com.shatteredpixel.shatteredpixeldungeon.Enhancements.tr;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -154,13 +156,19 @@ public class HeroSelectScene extends PixelScene {
 
 				if (GamesInProgress.selectedClass == null) return;
 
-				Dungeon.hero = null;
-				Dungeon.daily = Dungeon.dailyReplay = false;
-				Dungeon.initSeed();
-				ActionIndicator.clearAction();
-				InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
-
-				Game.switchScene( InterlevelScene.class );
+				if (!HuntressSearch.available()) {
+					beginRun(false);
+					return;
+				}
+				ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+						tr("猎人六挑","Huntress · 6 challenges"),
+						tr("搜寻会在新槽逐局开局。前四层至少20分、总分至少45分就保留，否则自动删除本次新局。最多20局，可中途停止。",
+								"Search starts up to 20 real runs in this empty slot. It keeps the first scoring 20+ early and 45+ total, deleting each miss. You can stop between runs."),
+						tr("普通开局","Normal start"),tr("搜寻并淘汰未达标局","Search and discard misses")){
+					@Override protected void onSelect(int index) {
+						beginRun(index==1);
+					}
+				});
 			}
 		};
 		startBtn.icon(Icons.get(Icons.ENTER));
@@ -399,6 +407,18 @@ public class HeroSelectScene extends PixelScene {
 
 		fadeIn();
 
+	}
+
+	private void beginRun(boolean search) {
+		if (search && !HuntressSearch.available()) return;
+		InterlevelScene.hunt = search ? new HuntressSearch() : null;
+		Dungeon.hero = null;
+		Dungeon.daily = Dungeon.dailyReplay = false;
+		Dungeon.initSeed();
+		ActionIndicator.clearAction();
+		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+
+		Game.switchScene( InterlevelScene.class );
 	}
 
 	private void updateOptionsColor(){
