@@ -11,7 +11,7 @@ with TemporaryDirectory() as td:
     root=Path(td)
     def java(name,code,p=pkg):
         (root/(name+'.java')).write_text('package '+p+';\n'+code,encoding='utf8')
-    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls','EliteReport'):
+    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls','EliteReport','CurseRating'):
         (root/(file+'.java')).write_bytes((src/(file+'.java')).read_bytes())
     java('Actor','public class Actor {public static void clear(){}}',pkg+'.actors')
     java('HeroClass','public enum HeroClass {WARRIOR,MAGE,ROGUE,HUNTRESS,DUELIST,CLERIC; public String title(){return name();} public boolean isUnlocked(){return true;}}',pkg+'.actors.hero')
@@ -183,7 +183,7 @@ public class Trial {
   check("no scroll spending",score(plate,item("scrolls.ScrollOfUpgrade",0)).total()==score(bad).total());
   check("unusable leather",score(item("armor.LeatherArmor",1)).early()==0);
   check("strength timing",score(pos,item("armor.LeatherArmor",1)).early()==13);
-  check("no cursed points",score(ring.replace("false","true"),wand+".curses.Foo").total()==0);
+  check("future support counts",score(ring.replace("false","true"),wand+".curses.Foo").total()>50);
   check("no risky sources",score(ring.replace("HEAP","FOR_SALE"),wand.replace("HEAP","MIMIC"),
     ring.replace("HEAP","REMAINS"),ring.replace("HEAP","CRYSTAL_CHEST")).total()==0);
   check("one ghost choice",score(pos,item("armor.LeatherArmor",1).replace("HEAP","GHOST"),
@@ -348,7 +348,7 @@ public class Trial {
   check("sharp haste",score(ring,haste).total()==score(ring).total()+5);
   check("sharp furor",score(ring,furor).total()==score(ring).total()+5);
   check("single combo cap",score(ring,haste,furor).total()==score(ring,furor).total());
-  check("no cursed pair",score(ring,haste.replace("false","true")).total()==score(ring).total());
+  check("retain later synergy",score(ring,haste.replace("false","true")).total()==score(ring,haste).total());
   check("no shop pair",score(ring,haste.replace("HEAP","FOR_SALE")).total()==score(ring).total());
   check("arcana proven enchant",score(pos,arcana,shortsword+"items.weapon.enchantments.Elastic").total()==score(pos,arcana,shortsword).total()+5);
   check("arcana no hypothetical roll",score(arcana,stone).total()==score(arcana).total()+3);
@@ -380,7 +380,7 @@ public class Trial {
    check("no risky plate "+wrong,!HuntressScore.evaluate(f,441,true).pass());
   }
   f[16]=new String[]{plate.replace("false","true"),plate+"items.armor.curses.Bulk"};
-  check("no cursed plate",!HuntressScore.evaluate(f,441,true).pass());
+  check("discounted cursed plate eligible",HuntressScore.evaluate(f,441,true).pass());
   f[16]=new String[]{plusPlate.replace("HEAP","LOCKED_CHEST")};
   check("regular locked chest",HuntressScore.evaluate(f,441,true).pass());
   f[16]=new String[0];f[14]=new String[]{plusPlate};
@@ -526,6 +526,40 @@ public class Trial {
   EliteReport.load(2,new Bundle());InitialSeedPreview.missing=16;
   check("incomplete legacy cache",!EliteReport.available());
   GamesInProgress.selectedClass=HeroClass.HUNTRESS;
+  String rc=item("scrolls.ScrollOfRemoveCurse",0);
+  String annoying=shortsword.replace("false","true")+"items.weapon.curses.Annoying";
+  String moving=shortsword+"items.weapon.curses.Displacing";
+  String bulk=leather+"items.armor.curses.Bulk";
+  String hunger=leather+"items.armor.curses.Metabolism";
+  String boundRing=ring.replace("false","true"),boundWand=wand.replace("false","true");
+  check("curse type matters",score(pos,moving).early()>score(pos,annoying).early()
+    &&score(pos,bulk).early()>score(pos,hunger).early());
+  check("challenge weights",score(pos,annoying).early()<HuntressScore.evaluate(floors(pos,annoying),0,true).early()
+    &&score(pos,hunger).early()<HuntressScore.evaluate(floors(pos,hunger),0,true).early());
+  check("untreated gear can pass",score(pos,pos,pos,pos,pos,pos,annoying,bulk,mail,sword,ring,wand,plate,acid,scroll,scroll,scroll).pass());
+  check("no cursed rune or artifact",score(stone.replace("false","true"),item("artifacts.EtherealChains",1).replace("false","true")).early()==0);
+  check("stashed support still qualifies",score(pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,boundWand,boundRing,plate).pass());
+  check("both held",score(boundRing,boundWand).explain(true).contains("待祛邪") &&
+     score(boundRing,boundWand).strongPair() && score(boundRing,boundWand).total()<score(ring,wand).total());
+  check("cleanse at pickup",score(pos,annoying,rc).early()==score(pos,shortsword).early());
+  check("no double spend",score(pos,annoying,bulk,rc).early()==score(pos,shortsword,bulk).early());
+  check("stacked scrolls",score(pos,annoying,bulk,rc.replace("|1|0|","|2|0|")).early()==score(pos,shortsword,leather).early());
+  check("shop scroll ignored",score(pos,annoying,rc.replace("HEAP","FOR_SALE")).early()==score(pos,annoying).early());
+  check("untreated plus zero never qualifies",score(pos,annoying,item("armor.LeatherArmor",0)+"items.armor.curses.Bulk",rc).gates()==0);
+  f=floors(pos,annoying,leather,ring,wand);
+  f[4]=new String[]{rc};
+  check("no early credit for late cure",HuntressScore.evaluate(f,441,true).early()==score(f[1]).early());
+  f[4]=new String[0];f[3]=new String[]{rc};
+  HuntressScore soon=HuntressScore.evaluate(f,441,true);
+  check("nearby scroll useful",soon.early()>score(f[1]).early()&&soon.explain(true).contains("F3 祛邪卷")&&soon.explain(true).contains("喧闹"));
+  f=floors(rc); f[2]=new String[]{pos,hunger,shortsword};
+  check("can bank a scroll",HuntressScore.evaluate(f,441,true).early()==score(pos,leather,shortsword).early());
+  f=floors(strong);f[16]=new String[]{item("armor.PlateArmor",0)+"items.armor.curses.Bulk",rc};
+  check("cleansing never creates +1",!HuntressScore.evaluate(f,441,true).hasPlate());
+  f[16]=new String[]{plusPlate+"items.armor.curses.Multiplicity"};
+  int cursedScore=HuntressScore.evaluate(f,441,true).total();
+  f[16]=new String[]{plusPlate+"items.armor.curses.Bulk"};
+  check("plate effects differ",HuntressScore.evaluate(f,441,true).total()>cursedScore);
   System.out.println(count+" checks passed");
  }
 }

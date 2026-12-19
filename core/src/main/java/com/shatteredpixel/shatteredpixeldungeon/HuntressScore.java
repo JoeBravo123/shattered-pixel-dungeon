@@ -26,7 +26,11 @@ final class HuntressScore {
 	private String plateWhy, bowWhy;
 	private boolean energy, accuracy, might, boostedWand, classWand;
 	private String boostedType, favoredType;
-	private int aid, target, caveBonus;
+	private int aid, target, caveBonus, platePercent=100;
+	private final ArrayList<String> stashed=new ArrayList<>();
+	private final ArrayList<Integer> scrollFloors=new ArrayList<>();
+	private final ArrayList<Integer> bound=new ArrayList<>();
+	private final ArrayList<String> cleanses=new ArrayList<>();
 	// Indices in equipment are one-based; zero means the slot is empty.
 	private final ArrayList<String> equipment = new ArrayList<>();
 	private final int[] worn = new int[4], wornPoints = new int[4];
@@ -75,6 +79,10 @@ final class HuntressScore {
 		StringBuilder s = new StringBuilder();
 		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(TOTAL_MIN);
 		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
+		if (!cleanses.isEmpty()) {
+			s.append(zh ? "\n_祛邪卷分配_" : "\n_Cleanse plan_");
+			for (String choice:cleanses) s.append("\n").append(choice);
+		}
 		for (int i=0; i<4; i++) {
 			if (i==0) s.append(zh ? "\n_下水道 ≤3层_" : "\n_Sewers ≤F3_");
 			if (i==2) s.append(zh ? "\n_监狱 ≤8层_" : "\n_Prison ≤F8_");
@@ -98,7 +106,9 @@ final class HuntressScore {
 			if (pick!=null) s.append("\n").append(pick);
 		}
 		if (wandChoice!=null && s.indexOf(wandChoice)<0) s.append("\n").append(wandChoice);
-		if (diversity>0) s.append(zh ? "\n戒指＋法杖 +8" : "\nRing & wand +8");
+		for (String held:stashed) if (s.indexOf(held)<0) s.append("\n").append(held);
+		if (diversity>0) s.append(zh ? "\n戒指＋法杖 +" : "\nRing & wand +").append(diversity);
+
 		if (depthPenalty>0) s.append(zh ? "\n8层缺" : "\nF8 missing ")
 				.append(!ringBy8 ? (zh ? "戒指" : "ring ") : "")
 				.append(!wandBy8 ? (zh ? "法杖" : "wand") : "").append(" -").append(depthPenalty);
@@ -107,6 +117,11 @@ final class HuntressScore {
 		if (surplus>0) s.append(zh ? "\n冗余装备 -" : "\nSurplus -").append(surplus);
 		if (targetWhy!=null) s.append(zh ? "\n留卷 " : "\nInvest ").append(targetWhy);
 		if (bowWhy!=null) s.append("\n").append(bowWhy);
+		if (!stashed.isEmpty()) s.append(zh ? "\n咒戒、咒杖先留包，祛邪后再用。" : "\nKeep cursed rings and wands in the bag until cleansed.");
+		if (!bound.isEmpty()) for (int id:bound) if (kept(id)) {
+			s.append(zh ? "\n穿戴诅咒装备后可能无法换装。" : "\nCursed gear can prevent swaps.");
+			break;
+		}
 		if (bowBonus>0) s.append(zh ? "\n附魔条件 F" : "\nBow resources F").append(bowFloor);
 		return s.toString();
 	}
@@ -130,6 +145,7 @@ final class HuntressScore {
 		int[] rewardQuality=new int[2];
 		int[] str = new int[LAST+1];
 		int[] scrolls = new int[LAST+1];
+		int[] purify=new int[LAST+1];
 		for (int f=1; f<=last; f++) {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
 			str[f]=f==1 ? 10 : str[f-1];
@@ -140,7 +156,13 @@ final class HuntressScore {
 					continue;
 				}
 				String[] t=fields(line);
-				if (!accessible(t[3]) || t[6].equals("true") || t[7].contains(".curses.")) continue;
+				if (!accessible(t[3])) continue;
+				boolean cursed=CurseRating.cursed(t);
+				if (cursed && !CurseRating.supported(t)) continue;
+				if (t[1].endsWith(".ScrollOfRemoveCurse")) {
+					purify[f]+=Integer.parseInt(t[4]);
+					continue;
+				}
 				if (t[1].endsWith(".ScrollOfUpgrade")) scrolls[f]+=Integer.parseInt(t[4]);
 				if (t[1].endsWith(".PotionOfStrength")) str[f]+=Integer.parseInt(t[4]);
 				// Late floors can supply plate and its budget, never satisfy an earlier gate.
@@ -166,20 +188,15 @@ final class HuntressScore {
 		}
 		for (int g=0; g<(ghost?2:1); g++) {
 			for (int w=0; w<Math.max(1,makerCount); w++) {
-				HuntressScore candidate=new HuntressScore(mask,profile);
-				candidate.detailed=last==LAST;
-				candidate.rewardQuality=rewardQuality;
-				candidate.upgrades=scrolls;
-				if (well) candidate.supply(5);
+				Route route=new Route(mask,profile,zh,last,well,rewardQuality,scrolls,str);
 				int option=0;
 				for (int i=0;i<entries.size();i++) {
 					String[] t=entries.get(i);
 					if (t[3].equals("GHOST") && t[1].contains(".armor.")!=(g==1)) continue;
 					if (t[3].equals("WANDMAKER") && option++!=w) continue;
-					candidate.item(depths.get(i),t,str,zh);
+					route.add(depths.get(i),t);
 				}
-				if (candidate.profile==EliteProfile.HUNTRESS && last==LAST) candidate.bowResources(floors,last,zh);
-				candidate.finish(last,zh,str);
+				HuntressScore candidate=route.rate(floors,purify);
 				if (paths[g]==null || candidate.betterThan(paths[g])) paths[g]=candidate;
 				if (best==null || candidate.betterThan(best)) best=candidate;
 			}
@@ -197,6 +214,62 @@ final class HuntressScore {
 			best.describeGhost(best==armor, best==armor ? weapon : armor, ghostItems, tie, zh);
 		}
 		return best;
+	}
+
+	// Allocate actual scrolls in floor order within one legal pair of quest choices.
+	// At each step take the largest improvement to the whole build. A scroll may
+	// be saved for a later drop, but it cannot be spent twice or borrowed early.
+	private static final class Route {
+		final int mask,last;
+		final EliteProfile profile;
+		final boolean zh,well;
+		final int[] rewardQuality,upgrades,str;
+		final ArrayList<String[]> items=new ArrayList<>();
+		final ArrayList<Integer> depths=new ArrayList<>(), cursed=new ArrayList<>();
+		int[] plan;
+		Route(int mask,EliteProfile profile,boolean zh,int last,boolean well,int[] rewards,int[] upgrades,int[] str) {
+			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.well=well;
+			this.rewardQuality=rewards; this.upgrades=upgrades; this.str=str;
+		}
+		void add(int depth,String[] t) {
+			if (CurseRating.cursed(t)) cursed.add(items.size());
+			items.add(t);
+			depths.add(depth);
+		}
+		HuntressScore evaluate(String[][] floors) {
+			HuntressScore candidate=new HuntressScore(mask,profile);
+			candidate.detailed=last==LAST;
+			candidate.rewardQuality=rewardQuality;
+			candidate.upgrades=upgrades;
+			if (well) candidate.supply(5);
+			for (int i=0;i<items.size();i++) candidate.item(depths.get(i),items.get(i),str,zh,plan[i]);
+			if (profile==EliteProfile.HUNTRESS && last==LAST) candidate.bowResources(floors,last,zh);
+			candidate.finish(last,zh,str);
+			return candidate;
+		}
+		HuntressScore rate(String[][] floors,int[] purify) {
+			plan=new int[items.size()];
+			HuntressScore best=evaluate(floors);
+			// Earlier cutoffs only check the presence of gear, not score.
+			if (last!=LAST || cursed.isEmpty()) return best;
+			for (int f=1;f<=LAST;f++) {
+				for (int n=0;n<purify[f];n++) {
+					int chosen=-1;
+					for (int i:cursed) {
+						if (plan[i]!=0) continue;
+						plan[i]=f;
+						HuntressScore trial=evaluate(floors);
+						plan[i]=0;
+						if (trial.betterThan(best) || (!best.betterThan(trial) && trial.early()>best.early())) {
+							chosen=i; best=trial;
+						}
+					}
+					if (chosen<0) break;
+					plan[chosen]=f;
+				}
+			}
+			return best;
+		}
 	}
 
 	private boolean usesGhost() { return ghostId>0 && kept(ghostId); }
@@ -360,14 +433,14 @@ final class HuntressScore {
 			int balance=upgrades[LAST]-reserve-plateNeed;
 			spare=balance<0 ? -4 : Math.min(5,balance);
 			// No double award for the same F13 plate. Later natural plate is still useful.
-			if (balance>=0) caveBonus=Math.max(caveBonus,11+Math.min(4,plateLevel-1));
+			if (balance>=0) caveBonus=Math.max(caveBonus,CurseRating.scale(11+Math.min(4,plateLevel-1),platePercent));
 		}
 		diversity=ring && wand ? 8 : 0;
 		// Count real extras once, excluding the loadout and a possible donor
 		// of exactly the same class as a retained late-game item.
 		int extras=0;
 		for (int i=1;i<=equipment.size();i++) {
-			if (kept(i)) continue;
+			if (kept(i) || bound.contains(i)) continue;
 			String cls=equipment.get(i-1);
 			if (reforge==0 && ((plateId>0 && cls.equals(equipment.get(plateId-1)))
 					|| (cavePick>0 && cls.equals(equipment.get(cavePick-1)))
@@ -440,7 +513,7 @@ final class HuntressScore {
 		return group==ARMOR ? tier*(2+plus)+plus : 2*tier+plus;
 	}
 
-	private void item(int f, String[] t, int[] str, boolean zh) {
+	private void item(int f, String[] t, int[] str, boolean zh,int cleanse) {
 		String name=t[1].substring(t[1].lastIndexOf('.')+1);
 		int plus=Integer.parseInt(t[5]);
 		if (plus<0) return;
@@ -450,13 +523,19 @@ final class HuntressScore {
 			supply(on(Challenges.NO_FOOD) ? 3 : 1);
 
 		int group, points, investment=0, tier=equipmentTier(name);
+		boolean cursed=CurseRating.cursed(t);
+		int raw=cursed ? CurseRating.raw(t,mask,profile) : 100;
+		int supportPct=CurseRating.percent(raw,f,cleanse,CAVES);
+
 		String label=name;
 		if (tier>0) {
 			boolean armor=t[1].contains(".armor.");
 			if (armor) label=tier==2 ? "皮甲" : tier==3 ? "链甲" : tier==4 ? "鳞甲" : "板甲";
 			if (armor && on(Challenges.NO_ARMOR)) return;
 			group=armor ? ARMOR : MELEE;
+			if (cursed && plus==0 && !(tier==5 && !armor)) return;
 			equipment.add(t[1]);
+			if (cursed && cleanse==0) bound.add(equipment.size());
 			if (strongEffect(t[7])) enchanted.add(equipment.size());
 			if (tier==5 && !armor) investment=6+Math.min(6,plus*3);
 			points=(armor ? 8 : 5)+Math.min(3,plus)*(armor ? 5 : 4);
@@ -505,6 +584,19 @@ final class HuntressScore {
 		}
 		String display=tier>0 && group==MELEE && detailed ? RunSeedReport.label(t[1]) : (zh ? label : name);
 		String why="F"+f+" "+display+(plus>0 ? " +"+plus : "");
+		if (cursed) {
+			String curse=CurseRating.label(t,zh);
+			if (cleanse>0) {
+				String line="F"+cleanse+(zh ? " 祛邪卷 → " : " scroll → ")+why+" · "+curse;
+				int at=0;
+				while (at<cleanses.size() && scrollFloors.get(at)<=cleanse) at++;
+				scrollFloors.add(at,cleanse);
+				cleanses.add(at,line);
+			}
+			why+=" ["+curse+(cleanse>0 ? "·F"+Math.max(f,cleanse)+(zh ? "解除" : " clean")
+					: (zh ? "·待祛邪" : "·pending cleanse"))+"]";
+			if (tier>0) investment=CurseRating.scale(investment,CurseRating.percent(raw,f,cleanse,LAST));
+		}
 		if (tier>0 && t[3].equals("GHOST")) {
 			ghostId=equipment.size();
 			ghostLabel=why;
@@ -512,6 +604,7 @@ final class HuntressScore {
 		}
 		if (t[3].equals("GHOST")) why+=zh ? " (幽灵)" : " (Ghost)";
 		if (t[3].equals("WANDMAKER")) why+=zh ? " (杖匠)" : " (Wandmaker)";
+		if (cursed && cleanse==0 && (group==RING || group==WAND)) stashed.add(why);
 		if (investment>target) {
 			target=investment;
 			targetWhy=why+(zh ? "（加分 " : " (points ")+investment+(zh ? "）" : ")");
@@ -536,6 +629,8 @@ final class HuntressScore {
 				regrowth |= name.equals("WandOfRegrowth");
 				if (t[3].equals("WANDMAKER")) wandChoice=why;
 			}
+			int deadline=f<=SEWERS ? SEWERS : f<=PRISON ? PRISON : CAVES;
+			points=CurseRating.scale(points,CurseRating.percent(raw,f,cleanse,deadline));
 			if (f>PRISON && (points+2)/3>late[group]) {
 				late[group]=(points+2)/3;
 				lateWhy[group]=why;
@@ -547,7 +642,10 @@ final class HuntressScore {
 			if (name.equals("Greataxe")) req+=2;
 			while (usable<=LAST && str[usable]<req) usable++;
 		}
-		if (group==ARMOR && name.equals("PlateArmor") && plus>plateLevel) {
+		int finalPct=CurseRating.percent(raw,f,cleanse,LAST);
+		if (group==ARMOR && name.equals("PlateArmor") && plus>=1 && (plateId==0 ||
+				(10+6*plus)*finalPct>(10+6*plateLevel)*platePercent)) {
+			platePercent=finalPct;
 			plateLevel=plus; plateId=equipment.size(); plateWhy=why;
 		}
 		if (tier>0 && f<=CAVES && group==ARMOR) {
@@ -568,12 +666,13 @@ final class HuntressScore {
 				if (maxDR>=15) bonus=13;
 				else if (tier==4) bonus=6;
 			}
+			bonus=CurseRating.scale(bonus,supportPct);
 			if (bonus>caveBonus) { caveBonus=bonus; caveWhy=plan; cavePick=equipment.size(); }
 		}
 		if (usable>f && usable<=LAST) why+=zh ? " (F"+usable+"可用)" : " (use F"+usable+")";
-		if (tier>0 && detailed && !t[3].equals("GHOST") && usable<=LAST && rewardQuality[group]>0
-				&& grade(group,tier,plus)>=rewardQuality[group] && usable<substituteFloor[group]) {
-			substituteFloor[group]=usable;
+		if (tier>0 && detailed && (!cursed || cleanse>0) && !t[3].equals("GHOST") && usable<=LAST && rewardQuality[group]>0
+				&& grade(group,tier,plus)>=rewardQuality[group] && Math.max(usable,cleanse)<substituteFloor[group]) {
+			substituteFloor[group]=Math.max(usable,cleanse);
 			substitute[group]=why;
 		}
 		if (usable>PRISON) return;
@@ -584,8 +683,14 @@ final class HuntressScore {
 			int value=grade(group,tier,plus);
 			if (usable<=SEWERS) ready[group]=Math.min(ready[group],usable);
 			if (tier>=3 || plus>=3) ready[group+2]=Math.min(ready[group+2],usable);
-			if (usable<=SEWERS) record(group,value,points-2*Math.max(0,usable-2),why);
-			if (tier>=3 || plus>=3) record(group+2,value,points,why);
+			if (usable<=SEWERS) {
+				int pct=CurseRating.percent(raw,f,cleanse,SEWERS);
+				record(group,Math.max(1,CurseRating.scale(value,pct)),CurseRating.scale(points-2*Math.max(0,usable-2),pct),why);
+			}
+			if (tier>=3 || plus>=3) {
+				int pct=CurseRating.percent(raw,f,cleanse,PRISON);
+				record(group+2,Math.max(1,CurseRating.scale(value,pct)),CurseRating.scale(points,pct),why);
+			}
 			return;
 		}
 		if (usable<=SEWERS) {
