@@ -3,20 +3,32 @@ package com.shatteredpixel.shatteredpixeldungeon;
 /** Pure scoring of E3 report entries. Never instantiate items or touch the game's RNG. */
 final class HuntressScore {
 	static final int LAST = 19;
-	static final int EARLY_MIN = 20, TOTAL_MIN = 45;
+	static final int TOTAL_MIN = 65;
 	private static final int ARMOR=0, MELEE=1, RING=2, WAND=3, TOOL=4;
 	private final int[] early = new int[5], prison = new int[5];
 	private final String[] earlyWhy = new String[5], prisonWhy = new String[5];
 	private final int mask;
-	private int aid, target;
+	private int aid, target, caveBonus;
+	private final String[] gear = new String[4];
+	private final int[] quality = new int[4];
+	private String caveWhy;
+	private int[] upgrades;
 	private int bowBonus, bowFloor;
 	private String targetWhy;
 	private HuntressScore(int mask) { this.mask = mask; }
 	private boolean on(int flag) { return (mask & flag) != 0; }
 
 	int early() { return sum(early) + aid + bowBonus; }
-	int total() { return early() + Math.min(22, sum(prison)) + target; }
-	boolean pass() { return early() >= EARLY_MIN && total() >= TOTAL_MIN; }
+	// One independently usable armor and melee weapon by each deadline.
+	int gates() {
+		if (gear[0]==null || gear[1]==null) return 0;
+		if (gear[2]==null || gear[3]==null) return 1;
+		return 2;
+	}
+	int total() {
+		return early() + Math.min(22,sum(prison)) + target + caveBonus + 8*gates();
+	}
+	boolean pass() { return gates()==2 && total()>=TOTAL_MIN; }
 	private static int sum(int[] scores) {
 		int s=0;
 		for (int n : scores) s+=n;
@@ -25,35 +37,48 @@ final class HuntressScore {
 
 	String explain(boolean zh) {
 		StringBuilder s = new StringBuilder();
-		s.append(zh ? "前四层 " : "F1–4 ").append(early()).append(" / ≥").append(EARLY_MIN)
-				.append(zh ? "　总分 " : "  Total ").append(total()).append(" / ≥").append(TOTAL_MIN);
-		for (String line : earlyWhy) if (line!=null) s.append("\n").append(line);
-		if (aid>0) s.append(zh ? "\n早期补给 +" : "\nSupplies +").append(aid);
-		if (bowBonus>0) s.append(zh ? "\n灵能弓附魔条件 F" : "\nBow resources F")
-				.append(bowFloor).append(" +").append(bowBonus);
-		if (sum(prison)>0) {
-			s.append(zh ? "\n监狱 +" : "\nPrison +").append(Math.min(22,sum(prison)));
-			for (String line : prisonWhy) if (line!=null) s.append("\n").append(line);
+		s.append(zh ? "总分 " : "Score ").append(total()).append(" / ≥").append(TOTAL_MIN);
+		for (int i=0; i<4; i++) {
+			if (i==0) s.append(zh ? "\n下水道" : "\nSewers");
+			if (i==2) s.append(zh ? "\n监狱" : "\nPrison");
+			s.append("\n").append(gear[i]==null ? "–" : gear[i]);
+		}
+		s.append(zh ? "\n矿洞 " : "\nCaves ").append(caveWhy==null ?
+				(zh ? "未见优选甲" : "no preferred armor") : caveWhy);
+		for (int i=RING; i<=TOOL; i++) {
+			String pick=early[i]>=prison[i] ? earlyWhy[i] : prisonWhy[i];
+			if (pick!=null) s.append("\n").append(pick);
 		}
 		if (targetWhy!=null) s.append(zh ? "\n留卷 " : "\nInvest ").append(targetWhy);
+		if (bowBonus>0) s.append(zh ? "\n附魔条件 F" : "\nBow resources F").append(bowFloor);
 		return s.toString();
 	}
 
 	static HuntressScore evaluate(String[][] floors, int mask, boolean zh) {
+		return through(floors,mask,zh,LAST);
+	}
+
+	static HuntressScore through(String[][] floors, int mask, boolean zh, int last) {
+		if (last!=4 && last!=9 && last!=LAST) throw new IllegalArgumentException("Invalid checkpoint");
 		// Ghost rewards are mutually exclusive. Compare both builds, never add them.
 		HuntressScore weapon = new HuntressScore(mask), armor = new HuntressScore(mask);
-		int[] str = new int[10];
-		for (int f=1; f<=LAST; f++) {
+		int[] str = new int[LAST+1];
+		int[] scrolls = new int[LAST+1];
+		weapon.upgrades=armor.upgrades=scrolls;
+		for (int f=1; f<=last; f++) {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
-			if (f<=9) str[f]=f==1 ? 10 : str[f-1];
+			str[f]=f==1 ? 10 : str[f-1];
+			scrolls[f]=scrolls[f-1];
 			for (String line : floors[f]) {
 				if (line.startsWith("R|")) continue;
 				String[] t = fields(line);
-				if (f<=9 && t[1].endsWith(".PotionOfStrength") && accessible(t[3]))
+				if (!accessible(t[3]) || t[6].equals("true")) continue;
+				if (t[1].endsWith(".ScrollOfUpgrade")) scrolls[f]+=Integer.parseInt(t[4]);
+				if (t[1].endsWith(".PotionOfStrength"))
 					str[f]+=Integer.parseInt(t[4]);
 			}
 		}
-		for (int f=1; f<=LAST; f++) for (String line : floors[f]) {
+		for (int f=1; f<=last; f++) for (String line : floors[f]) {
 			if (line.startsWith("R|")) {
 				if (f<=4 && line.endsWith(".WaterOfHealth")) {
 					weapon.supply(5);
@@ -69,6 +94,7 @@ final class HuntressScore {
 		}
 		weapon.bowResources(floors);
 		armor.bowResources(floors);
+		if (armor.gates()!=weapon.gates()) return armor.gates()>weapon.gates() ? armor : weapon;
 		if (armor.pass()!=weapon.pass()) return armor.pass() ? armor : weapon;
 		return armor.total()>weapon.total() ? armor : weapon;
 	}
@@ -114,7 +140,14 @@ final class HuntressScore {
 				|| source.equals("SKELETON") || source.equals("GHOST") || source.equals("WANDMAKER");
 	}
 
-	private void supply(int n) { aid=Math.min(8,aid+n); }
+	private void supply(int n) { aid=Math.min(5,aid+n); }
+
+	private void record(int slot,int value,String why) {
+		if (value>quality[slot]) {
+			quality[slot]=value;
+			gear[slot]=why;
+		}
+	}
 
 	private void item(int f, String[] t, int[] str, boolean zh) {
 		String name=t[1].substring(t[1].lastIndexOf('.')+1);
@@ -146,14 +179,16 @@ final class HuntressScore {
 			boolean armor=t[1].contains(".armor.");
 			if (armor && on(Challenges.NO_ARMOR)) return;
 			group=armor ? ARMOR : MELEE;
-			if (tier==5) investment=6+Math.min(6,plus*3);
+			if (tier==5 && !armor) investment=6+Math.min(6,plus*3);
 			points=(armor ? 8 : 5)+Math.min(3,plus)*(armor ? 5 : 4);
 		} else {
 			switch(name) {
 				case "RingOfSharpshooting": label="神射"; points=22; investment=13; group=RING; break;
 				case "RingOfHaste": label="极速"; points=20; investment=12; group=RING; break;
-				case "RingOfFuror": label="狂怒"; points=14; investment=9; group=RING; break;
-				case "RingOfWealth": label="财富"; points=9; investment=8; group=RING; break;
+				case "RingOfArcana": label="奥术"; points=17; investment=10; group=RING; break;
+				case "RingOfAccuracy": label="精准"; points=14; investment=8; group=RING; break;
+				case "RingOfFuror": label="狂怒"; points=14; investment=8; group=RING; break;
+				case "RingOfWealth": label="财富"; points=7; investment=4; group=RING; break;
 				case "RingOfMight": label="力量"; points=13; group=RING; break;
 				case "WandOfBlastWave": label="冲击波"; points=20; group=WAND; break;
 				case "WandOfCorrosion": label="酸蚀"; points=20; group=WAND; break;
@@ -180,10 +215,34 @@ final class HuntressScore {
 		if (tier>0) {
 			int req=8+2*tier-(int)(Math.sqrt(8*plus+1)-1)/2;
 			if (name.equals("Greataxe")) req+=2;
-			while (usable<=9 && str[usable]<req) usable++;
+			while (usable<=14 && str[usable]<req) usable++;
+		}
+		if (tier>0 && f<=14 && group==ARMOR) {
+			int bonus=0;
+			String plan=why;
+			if (tier==5) {
+				// Spend leftover scrolls only on plate. Reserve two rolls for the bow.
+				int need=Math.max(0,3-plus);
+				if (str[14]>=16 && upgrades[14]>=need+2) {
+					bonus=plus>=1 ? 18+Math.min(4,2*(plus-1)) : 11;
+					if (need>0) plan+=zh ? " → +3 需"+need+"卷" : " → +3 ("+need+" scrolls)";
+				}
+			} else if (usable<=14 && plus>=1 && tier>=3) {
+				int maxDR=tier*(2+plus);
+				if (maxDR>=15) bonus=13;
+				else if (tier==4) bonus=6;
+			}
+			if (bonus>caveBonus) { caveBonus=bonus; caveWhy=plan; }
 		}
 		if (usable>9) return;
 		if (usable>f) why+=zh ? " (F"+usable+"可用)" : " (use F"+usable+")";
+		if (tier>0 && plus>=1) {
+			// +3 leather has 3–10 DR, +1 mail 1–9. A +3 T2 weapon
+			// is our conservative carry-over proxy for a +1 T3.
+			int value=2*tier+plus;
+			if (usable<=4) record(group,value,why);
+			if (tier>=3 || plus>=3) record(group+2,value,why);
+		}
 		if (usable<=4) {
 			points-=Math.max(0,usable-2)*2;
 			if (points>early[group]) { early[group]=points; earlyWhy[group]=why; }

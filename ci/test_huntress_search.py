@@ -66,8 +66,8 @@ import static com.watabou.utils.FileUtils.fs;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 class SPDSettings {
  static int mask=441; static String custom="";
- static int challenges(){return mask;}
- static String customSeed(){return custom;}
+ static int challenges(){return HuntressSearch.active()?HuntressSearch.MASK:mask;}
+ static String customSeed(){return HuntressSearch.active()?"":custom;}
 }
 class Enhancements {
  static String tr(String a,String b){return a;}
@@ -84,7 +84,7 @@ class GamesInProgress {
  static void setUnknown(int s){}
 }
 class Dungeon {
- static boolean daily,dailyReplay; static String customSeedText="";
+ static String seedPreviewStatus="complete"; static boolean daily,dailyReplay; static String customSeedText="";
  static int depth=1,branch=0,challenges=441,deletes;
  static long seed=100,seedPreviewId;
  static class Hero {HeroClass heroClass=HeroClass.HUNTRESS;}
@@ -112,7 +112,9 @@ public class Trial {
  static String item(String c,int n){return "I|items."+c+"|9|HEAP|1|"+n+"|false|";}
  static String ring=item("rings.RingOfSharpshooting",0),wand=item("wands.WandOfBlastWave",0);
  static String pos=item("potions.PotionOfStrength",0),plate=item("armor.PlateArmor",3);
- static String[] good={ring,wand},bad={plate};
+ static String leather=item("armor.LeatherArmor",1),shortsword=item("weapon.melee.Shortsword",1);
+ static String mail=item("armor.MailArmor",1),sword=item("weapon.melee.Sword",1);
+ static String[] good={ring,wand,pos,pos,pos,leather,shortsword,mail,sword},bad={plate};
  static String[][] floors(String... first){
   String[][] f=new String[20][0];f[1]=first;return f;
  }
@@ -123,7 +125,7 @@ public class Trial {
  }
  static HuntressSearch reset(){
   fs.clear();Dungeon.hero=null; Dungeon.level=null; Dungeon.deletes=opens=errors=0;
-  Dungeon.seed=100; Dungeon.daily=false; SPDSettings.mask=441;SPDSettings.custom="";
+  Dungeon.seedPreviewStatus="complete"; Dungeon.seed=100; Dungeon.daily=false; SPDSettings.mask=441;SPDSettings.custom="";
   InitialSeedPreview.missing=0;InitialSeedPreview.replace=false; GamesInProgress.curSlot=2;
   fs.put("game1/game.dat",new Bundle());fs.put("bones.dat",new Bundle());fs.get("bones.dat").put("level",1);
   return new HuntressSearch();
@@ -141,7 +143,11 @@ public class Trial {
  }
  public static void main(String[] args){
   check("six selected",Challenges.activeChallenges(441)==6 && HuntressSearch.available());
-  check("bow synergy",score(good).pass() && score(good).total()==55);
+  check("bow alone cannot bypass gear",!score(ring,wand).pass() && score(ring,wand).total()==55);
+  check("full strong loadout",score(good).pass());
+  check("correct preset",HuntressSearch.MASK==441);
+  check("new threshold",HuntressScore.TOTAL_MIN==65);
+  check("low support needs more",!score(pos,pos,pos,leather,shortsword,mail,sword).pass());
   check("late armor cannot carry",score(bad).early()==0&&!score(bad).pass());
   check("no scroll spending",score(plate,item("scrolls.ScrollOfUpgrade",0)).total()==score(bad).total());
   check("unusable leather",score(item("armor.LeatherArmor",1)).early()==0);
@@ -181,7 +187,7 @@ public class Trial {
   check("other save preserved",fs.get("game1/game.dat")==other);
   check("consume bones on match",fs.get("bones.dat").getInt("level")==0);
   HuntressSearch b=reset();b.run(()->open(bad));
-  check("cap and cleanup",errors==0&&opens==20&&Dungeon.deletes==20&&!GamesInProgress.gameExists(2)&&!fs.containsKey("game2/depth1.dat"));
+  check("cap and cleanup",errors==0&&opens==500&&Dungeon.deletes==500&&!GamesInProgress.gameExists(2)&&!fs.containsKey("game2/depth1.dat"));
   check("all misses keep bones",fs.get("bones.dat").getInt("level")==1);
   HuntressSearch c=reset();c.run(()->{open(bad);c.cancel();});
   check("cancel between runs",opens==1&&Dungeon.deletes==1&&!c.matched());
@@ -192,9 +198,12 @@ public class Trial {
   e=reset();fs.put("game2/depth1.dat.spdtmp",new Bundle());e.run(()->open(bad));
   check("interrupted save",opens==0&&Dungeon.deletes==0);
   e=reset();Dungeon.daily=true;e.run(()->open(bad));check("daily",opens==0);
-  e=reset();SPDSettings.custom="ABC";e.run(()->open(bad));check("custom",opens==0);
+  e=reset();SPDSettings.custom="ABC";SPDSettings.mask=4;
+  e.run(()->{if(!SPDSettings.customSeed().isEmpty()||SPDSettings.challenges()!=441)throw new AssertionError();open(good);});
+  check("preset scoped",e.matched()&&SPDSettings.challenges()==4&&SPDSettings.customSeed().equals("ABC")&&!HuntressSearch.active());
   e=reset();GamesInProgress.curSlot=1;e.run(()->open(bad));check("slot changed",opens==0);
-  e=reset();SPDSettings.mask=0;e.run(()->open(bad));check("mask changed",opens==0);
+  e=reset();e.run(()->{open(bad);Dungeon.challenges=0;});
+  check("mask changed",errors==1&&Dungeon.deletes==0&&!HuntressSearch.active());Dungeon.challenges=441;
   e=reset();InitialSeedPreview.replace=true;e.run(()->open(bad));
   check("replaced save during scoring",errors==1&&Dungeon.deletes==0&&GamesInProgress.gameExists(2));
   e=reset();InitialSeedPreview.missing=8;e.run(()->open(bad));
@@ -203,6 +212,40 @@ public class Trial {
   check("save IO error",errors==1&&Dungeon.deletes==0);
   e=reset();e.run(()->open(new String[]{"bad"}));
   check("bad report",errors==1&&Dungeon.deletes==0);
+  check("no ghost double dip",score(pos,leather.replace("HEAP","GHOST"),shortsword.replace("HEAP","GHOST")).gates()==0);
+  check("no +0 substitution",score(pos,item("armor.LeatherArmor",0),shortsword,ring,wand).gates()==0);
+  check("full sewers only",score(pos,leather,shortsword,ring,wand).gates()==1&&!score(pos,leather,shortsword,ring,wand).pass());
+  check("too little str",score(pos,pos,leather,shortsword,mail,sword,ring,wand).gates()==1);
+  check("carry +3",score(pos,leather.replace("|1|false","|3|false"),shortsword.replace("|1|false","|3|false"),ring,wand).pass());
+  check("no carry +2",score(pos,item("armor.LeatherArmor",2),item("weapon.melee.Shortsword",2)).gates()==1);
+  f=floors(pos,leather,shortsword);f[6]=new String[]{pos,pos,mail,sword};f[14]=new String[]{pos,pos,pos,scroll,scroll,scroll,scroll,item("armor.PlateArmor",1)};
+  HuntressScore p=HuntressScore.evaluate(f,441,true);
+  check("plate plan",p.pass()&&p.explain(true).contains("需2卷"));
+  check("early checkpoint",HuntressScore.through(f,441,false,4).gates()==1);
+  check("prison checkpoint",HuntressScore.through(f,441,false,9).gates()==2);
+  f[14]=new String[]{pos,pos,pos,scroll,scroll,scroll,scroll,scroll,item("armor.PlateArmor",0)};
+  HuntressScore zero=HuntressScore.evaluate(f,441,true);
+  check("plain plate upgrade",zero.explain(true).contains("需3卷")&&zero.total()<p.total());
+  f[14]=new String[]{pos,pos,pos,scroll,scroll,scroll,item("armor.PlateArmor",1)};
+  check("reserve two bow rolls",!HuntressScore.evaluate(f,441,true).explain(true).contains("需2卷"));
+  f[14]=new String[]{pos,pos,pos,item("armor.ScaleArmor",2)};
+  check("scale alt",HuntressScore.evaluate(f,441,true).explain(true).contains("鳞甲"));
+  f[10]=f[6];f[6]=new String[0];
+  check("late weapon",HuntressScore.evaluate(f,441,true).gates()==1);
+  f[9]=f[10];f[10]=new String[0];f[6]=f[1];f[1]=new String[0];
+  check("late sewers",HuntressScore.evaluate(f,441,true).gates()==0);
+  int arc=score(item("rings.RingOfArcana",0)).total(),acc=score(item("rings.RingOfAccuracy",0)).total();
+  check("ring order",score(item("rings.RingOfHaste",0)).total()>arc && arc>acc && acc==score(item("rings.RingOfFuror",0)).total());
+  e=reset();Dungeon.seedPreviewStatus="hunt:4";InitialSeedPreview.missing=5;
+  HuntressSearch stop=e; e.run(()->{open(bad);stop.cancel();});
+  check("verified short rejection",errors==0&&opens==1&&Dungeon.deletes==1);
+  e=reset();Dungeon.seedPreviewStatus="hunt:4";e.run(()->open(good));
+  check("forecast disagreement protects save",errors==1&&Dungeon.deletes==0);
+  e=reset();Dungeon.seedPreviewStatus="partial:4";e.run(()->open(bad));
+  check("real partial never deleted",errors==1&&Dungeon.deletes==0);
+  e=reset();Dungeon.seedPreviewStatus="hunt:9";e.run(()->open(good));
+  check("prison disagreement protects save",errors==1&&Dungeon.deletes==0);
+  check("scope always cleared",!HuntressSearch.active());
   System.out.println(count+" checks passed");
  }
 }

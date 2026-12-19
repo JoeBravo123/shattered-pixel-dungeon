@@ -92,6 +92,8 @@ public final class InitialSeedPreview {
 		result.put("challenges", challenges); result.put("id", id);
 		boolean complete = false, rngScoped = false, fileScoped = false;
 		int completedFloors = 0;
+		String[][] checkpoint = HuntressSearch.active() ? new String[HuntressScore.LAST+1][] : null;
+		int cutoff = 0;
 		int activeFloor = 0;
 		int impFloor = 0, catalystFloor = 0;
 		String failure = "";
@@ -137,6 +139,16 @@ public final class InitialSeedPreview {
 				floor.put("width", level.width()); floor.put("entries", lines.toArray(new String[0]));
 				result.put("floor_"+depth, floor);
 				completedFloors++;
+				if (checkpoint!=null && depth<=9 && completedFloors==depth) {
+					checkpoint[depth]=lines.toArray(new String[0]);
+					if (depth==4 || depth==9) {
+						int needed=depth==4 ? 1 : 2;
+						if (HuntressScore.through(checkpoint,challenges,false,depth).gates()<needed) {
+							cutoff=depth;
+							break;
+						}
+					}
+				}
 			}
 			// Only replay the optional branch after all mainline floors succeeded.
 			complete = completedFloors == 25;
@@ -168,7 +180,7 @@ public final class InitialSeedPreview {
 		result.put("imp_floor",impFloor);
 		result.put("catalyst_floor",catalystFloor);
 		result.put("floor_count",completedFloors);
-		Dungeon.seedPreviewStatus = complete ? "complete" :
+		Dungeon.seedPreviewStatus = cutoff>0 ? "hunt:"+cutoff : complete ? "complete" :
 				(failure.isEmpty() ? "partial:" + completedFloors : failure);
 		if (completedFloors > 0) {
 			// Publish successful floors even if a later floor or the cache write failed.

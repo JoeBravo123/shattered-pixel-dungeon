@@ -37,6 +37,7 @@ public class SPDSettings extends GameSettings {
 
 	// Optional local enhancements. Missing keys must remain false.
 	public static boolean enhancement(String key) {
+		if (HuntressSearch.active() && "seed_report".equals(key)) return true;
 		return getBoolean("enhancement_" + key, false);
 	}
 
@@ -256,6 +257,7 @@ public class SPDSettings extends GameSettings {
 	}
 	
 	public static int challenges() {
+		if (HuntressSearch.active()) return HuntressSearch.MASK;
 		return getInt( KEY_CHALLENGES, 0, 0, Challenges.MAX_VALUE );
 	}
 
@@ -264,6 +266,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static String customSeed() {
+		if (HuntressSearch.active()) return "";
 		return getString( KEY_CUSTOM_SEED, "", 20);
 	}
 

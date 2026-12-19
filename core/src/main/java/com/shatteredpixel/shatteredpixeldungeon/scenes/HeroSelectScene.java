@@ -89,6 +89,7 @@ public class HeroSelectScene extends PixelScene {
 	private RenderedTextBlock heroName; //only on landscape
 	private RenderedTextBlock heroDesc; //only on landscape
 	private StyledButton startBtn;
+	private CheckBox huntBox;
 	private IconButton infoButton;
 	private IconButton btnOptions;
 	private GameOptions optionsPane;
@@ -156,19 +157,7 @@ public class HeroSelectScene extends PixelScene {
 
 				if (GamesInProgress.selectedClass == null) return;
 
-				if (!HuntressSearch.available()) {
-					beginRun(false);
-					return;
-				}
-				ShatteredPixelDungeon.scene().addToFront(new WndOptions(
-						tr("猎人六挑","Huntress · 6 challenges"),
-						tr("搜寻会在新槽逐局开局。前四层至少20分、总分至少45分就保留，否则自动删除本次新局。最多20局，可中途停止。",
-								"Search starts up to 20 real runs in this empty slot. It keeps the first scoring 20+ early and 45+ total, deleting each miss. You can stop between runs."),
-						tr("普通开局","Normal start"),tr("搜寻并淘汰未达标局","Search and discard misses")){
-					@Override protected void onSelect(int index) {
-						beginRun(index==1);
-					}
-				});
+				beginRun(huntBox.visible && huntBox.checked());
 			}
 		};
 		startBtn.icon(Icons.get(Icons.ENTER));
@@ -206,6 +195,10 @@ public class HeroSelectScene extends PixelScene {
 			heroBtns.add(button);
 		}
 
+		huntBox = new CheckBox(tr("六挑搜寻", "6-chal search"));
+		huntBox.visible = huntBox.active = false;
+		add(huntBox);
+
 		optionsPane = new GameOptions();
 		optionsPane.visible = optionsPane.active = false;
 		optionsPane.layout();
@@ -215,8 +208,11 @@ public class HeroSelectScene extends PixelScene {
 			@Override
 			protected void onClick() {
 				super.onClick();
+				// Opening the manual options always returns to the normal start path.
+				huntBox.checked(false);
 				optionsPane.visible = !optionsPane.visible;
-				optionsPane.active = !optionsPane.active;
+				optionsPane.active = optionsPane.visible;
+				showHuntBox();
 			}
 
 			@Override
@@ -409,12 +405,33 @@ public class HeroSelectScene extends PixelScene {
 
 	}
 
+	private void showHuntBox() {
+		boolean show = HuntressSearch.available() && !optionsPane.visible && !SPDSettings.intro()
+				&& (Badges.isUnlocked(Badges.Badge.VICTORY) || DeviceCompat.isDebug());
+		if (!show) huntBox.checked(false);
+		huntBox.visible = show;
+		huntBox.active = show && uiAlpha > 0f;
+		if (show) {
+			if (landscape()) {
+				huntBox.setRect(btnOptions.right()+3, startBtn.top()+1, 88, 19);
+			} else {
+				huntBox.setRect((Camera.main.width-88)/2f, startBtn.top()-23, 88, 20);
+			}
+			align(huntBox);
+		}
+	}
+
 	private void beginRun(boolean search) {
 		if (search && !HuntressSearch.available()) return;
 		InterlevelScene.hunt = search ? new HuntressSearch() : null;
 		Dungeon.hero = null;
 		Dungeon.daily = Dungeon.dailyReplay = false;
-		Dungeon.initSeed();
+		if (search) {
+			Dungeon.customSeedText = "";
+			Dungeon.seed = DungeonSeed.randomSeed();
+		} else {
+			Dungeon.initSeed();
+		}
 		ActionIndicator.clearAction();
 		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 
@@ -432,6 +449,7 @@ public class HeroSelectScene extends PixelScene {
 	}
 
 	private void setSelectedHero(HeroClass cl){
+		huntBox.checked(false);
 		GamesInProgress.selectedClass = cl;
 		GamesInProgress.randomizedClass = false;
 
@@ -496,6 +514,7 @@ public class HeroSelectScene extends PixelScene {
 			align(optionsPane);
 		}
 
+		showHuntBox();
 		updateOptionsColor();
 	}
 
@@ -535,6 +554,8 @@ public class HeroSelectScene extends PixelScene {
 		}
 		startBtn.enable(alpha != 0);
 		startBtn.alpha(alpha);
+		huntBox.active = huntBox.visible && alpha != 0;
+		huntBox.alpha(alpha);
 		btnExit.enable(btnExit.visible && alpha != 0);
 		btnExit.icon().alpha(alpha);
 		optionsPane.active = optionsPane.visible && alpha != 0;
@@ -861,6 +882,7 @@ public class HeroSelectScene extends PixelScene {
 							} while (!randomCls.isUnlocked());
 							setSelectedHero(randomCls);
 							GamesInProgress.randomizedClass = true;
+							showHuntBox();
 						}
 					}
 				};
@@ -961,6 +983,7 @@ public class HeroSelectScene extends PixelScene {
 							} while (!randomCls.isUnlocked());
 							setSelectedHero(randomCls);
 							GamesInProgress.randomizedClass = true;
+							showHuntBox();
 						} else {
 							setSelectedHero(GamesInProgress.selectedClass);
 						}
