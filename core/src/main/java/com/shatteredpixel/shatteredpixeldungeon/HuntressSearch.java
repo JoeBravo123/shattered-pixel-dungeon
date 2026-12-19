@@ -81,8 +81,9 @@ public final class HuntressSearch {
 		String[][] floors=new String[HuntressScore.LAST+1][];
 		floors[1]=Dungeon.level.enhancementSeedSnapshot;
 		int last=HuntressScore.LAST;
-		if ("hunt:4".equals(Dungeon.seedPreviewStatus)) last=4;
-		else if ("hunt:9".equals(Dungeon.seedPreviewStatus)) last=9;
+		if (("hunt:"+HuntressScore.SEWERS).equals(Dungeon.seedPreviewStatus)) last=HuntressScore.SEWERS;
+		else if (("hunt:"+HuntressScore.PRISON).equals(Dungeon.seedPreviewStatus)) last=HuntressScore.PRISON;
+		else if (("hunt:"+HuntressScore.LAST).equals(Dungeon.seedPreviewStatus)) last=HuntressScore.LAST;
 		else if (!"complete".equals(Dungeon.seedPreviewStatus)) throw new IOException("Incomplete report");
 		for (int d=2; d<=last; d++) {
 			Bundle b=InitialSeedPreview.floor(d,0);
@@ -91,7 +92,9 @@ public final class HuntressSearch {
 		}
 		HuntressScore rating=HuntressScore.through(floors,mask,zh,last);
 		// A preview can shorten generation but never authorize deletion by itself.
-		if ((last==4 && rating.gates()>0) || (last==9 && rating.gates()>1))
+		if ((last==HuntressScore.SEWERS && rating.gates()>0)
+				|| (last==HuntressScore.PRISON && rating.gates()>1)
+				|| (!"complete".equals(Dungeon.seedPreviewStatus) && rating.pass()))
 			throw new IOException("First floor differs from forecast");
 		return rating;
 	}

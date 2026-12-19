@@ -139,11 +139,12 @@ public final class InitialSeedPreview {
 				floor.put("width", level.width()); floor.put("entries", lines.toArray(new String[0]));
 				result.put("floor_"+depth, floor);
 				completedFloors++;
-				if (checkpoint!=null && depth<=9 && completedFloors==depth) {
+				if (checkpoint!=null && depth<=HuntressScore.LAST && completedFloors==depth) {
 					checkpoint[depth]=lines.toArray(new String[0]);
-					if (depth==4 || depth==9) {
-						int needed=depth==4 ? 1 : 2;
-						if (HuntressScore.through(checkpoint,challenges,false,depth).gates()<needed) {
+					if (depth==HuntressScore.SEWERS || depth==HuntressScore.PRISON || depth==HuntressScore.LAST) {
+						HuntressScore rating=HuntressScore.through(checkpoint,challenges,false,depth);
+						int needed=depth==HuntressScore.SEWERS ? 1 : 2;
+						if (rating.gates()<needed || (depth==HuntressScore.LAST && !rating.pass())) {
 							cutoff=depth;
 							break;
 						}
