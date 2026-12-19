@@ -639,6 +639,7 @@ public class Dungeon {
 			if (seedPreviewId != 0) bundle.put("enhancement_seed_preview_id", seedPreviewId);
 			if (!seedPreviewStatus.isEmpty()) bundle.put("enhancement_seed_preview_status", seedPreviewStatus);
 			BowRolls.save(bundle);
+			EliteReport.save(save,bundle);
 			InitialSeedPreview.storeFallback(save,bundle);
 			bundle.put( CUSTOM_SEED, customSeedText );
 			bundle.put( DAILY, daily );
@@ -749,6 +750,7 @@ public class Dungeon {
 		daily = bundle.getBoolean( DAILY );
 		dailyReplay = bundle.getBoolean( DAILY_REPLAY );
 		BowRolls.load(bundle);
+		EliteReport.load(save,bundle);
 
 		Actor.clear();
 		Actor.restoreNextID( bundle );

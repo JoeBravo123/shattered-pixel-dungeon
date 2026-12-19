@@ -24,7 +24,8 @@ public final class HuntressSearch {
 	private volatile int sewerPass, prisonPass, platePass;
 	private final int slot = GamesInProgress.curSlot, mask = MASK;
 	private final boolean zh = tr("中","en").equals("中");
-	private volatile long attempt;
+	private long attempt;
+	private volatile long evaluated;
 	private volatile boolean stop;
 	private volatile String message;
 	private volatile boolean matched;
@@ -37,8 +38,11 @@ public final class HuntressSearch {
 	public boolean matched() { return matched; }
 	public String message() { return message; }
 	public String progress() {
-		return (stop ? tr("评完停止 ", "Stopping ") : tr("极品 ", "Elite "))
-				+attempt+"  F3·"+sewerPass+"  F8·"+prisonPass+"  F16·"+platePass;
+		return (stop ? tr("正在停止","Stopping") : tr("已评估","Evaluated"))+"  "+evaluated;
+	}
+
+	public int passed(int stage) {
+		return stage==0 ? sewerPass : stage==1 ? prisonPass : platePass;
 	}
 
 	private boolean context() {
@@ -126,9 +130,11 @@ public final class HuntressSearch {
 					if (score.gates()>=1) sewerPass++;
 					if (score.gates()>=2) prisonPass++;
 					if (score.gates()==2 && score.hasPlate()) platePass++;
+					evaluated=attempt;
 					if (score.pass()) {
 						message=heroClass.title()+" · "+(zh ? "第 "+attempt+" 局入选。首层实测，其余预测。\n"
 								: "Kept run "+attempt+". Only F1 is confirmed.\n")+score.explain(zh);
+						EliteReport.record(score,message);
 						Bones.commitCandidate();
 						matched=true;
 						return;

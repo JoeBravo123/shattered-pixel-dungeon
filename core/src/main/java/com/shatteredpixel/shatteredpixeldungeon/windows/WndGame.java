@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.EliteReport;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -60,6 +62,16 @@ public class WndGame extends Window {
 			}
 		});
 		curBtn.icon(Icons.get(Icons.PREFS));
+
+		if (EliteReport.available()) {
+			addButton(curBtn=new RedButton(Enhancements.tr("六挑搜寻报告","Elite run report")) {
+				@Override protected void onClick() {
+					WndGame.this.hide();
+					GameScene.show(new WndEliteReport());
+				}
+			});
+			curBtn.icon(Icons.RANKINGS.get());
+		}
 
 		// Challenges window
 		if (Dungeon.challenges > 0) {

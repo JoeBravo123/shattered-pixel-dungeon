@@ -11,7 +11,7 @@ with TemporaryDirectory() as td:
     root=Path(td)
     def java(name,code,p=pkg):
         (root/(name+'.java')).write_text('package '+p+';\n'+code,encoding='utf8')
-    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls'):
+    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls','EliteReport'):
         (root/(file+'.java')).write_bytes((src/(file+'.java')).read_bytes())
     java('Actor','public class Actor {public static void clear(){}}',pkg+'.actors')
     java('HeroClass','public enum HeroClass {WARRIOR,MAGE,ROGUE,HUNTRESS,DUELIST,CLERIC; public String title(){return name();} public boolean isUnlocked(){return true;}}',pkg+'.actors.hero')
@@ -121,12 +121,18 @@ class Dungeon {
   fs.put("game2/game.dat",null); deletes++;
  }
 }
+class RunSeedReport {
+ static String label(String cls){return cls.substring(cls.lastIndexOf('.')+1);}
+}
 class InitialSeedPreview {
+ static Bundle cached; static String[][] legacy;
+ static void rememberReport(Bundle b){cached=b;}
+ static Bundle savedReport(){return cached;}
  static int missing; static boolean replace;
  static Bundle floor(int d,int b){
   if(replace && d==12)fs.get("game2/game.dat").put("enhancement_seed_preview_id",-1);
   if(d==missing)return null;
-  Bundle x=new Bundle();x.put("entries",new String[0]);return x;
+  Bundle x=new Bundle();x.put("entries",legacy==null?new String[0]:legacy[d]);return x;
  }
  static void removeSlotCache(int slot){}
 }
@@ -149,7 +155,7 @@ public class Trial {
   System.out.println("PASS "+name);count++;
  }
  static HuntressSearch reset(){
-  fs.clear();Dungeon.hero=null; Dungeon.level=null; Dungeon.deletes=opens=errors=0;
+  fs.clear();EliteReport.clear();InitialSeedPreview.legacy=null;InitialSeedPreview.cached=null;Dungeon.hero=null; Dungeon.level=null; Dungeon.deletes=opens=errors=0;
   Dungeon.seedPreviewStatus="complete"; Dungeon.seed=100; Dungeon.daily=false; SPDSettings.mask=441;SPDSettings.custom="";
   InitialSeedPreview.missing=0;InitialSeedPreview.replace=false; GamesInProgress.curSlot=2;
   fs.put("game1/game.dat",new Bundle());fs.put("bones.dat",new Bundle());fs.get("bones.dat").put("level",1);
@@ -473,6 +479,53 @@ public class Trial {
   f[13]=new String[]{pos,pos,pos,scroll,scroll,plusPlate};
   HuntressScore at104=HuntressScore.evaluate(f,441,true);
   check("104 rejects",at104.total()==104 && !at104.pass());
+  // Compare constrained Ghost routes and report the replacement from the retained route.
+  GamesInProgress.selectedClass=HeroClass.HUNTRESS;
+  String ghostArmor=leather.replace("HEAP","GHOST"),ghostWeapon=shortsword.replace("HEAP","GHOST");
+  f=floors(pos,ring,wand,leather,scroll);
+  f[2]=new String[]{ghostArmor,ghostWeapon};
+  f[6]=new String[]{pos,pos,sword,mail,scroll,scroll};
+  f[12]=new String[]{pos,pos,pos,scroll,scroll,scroll,plate};
+  HuntressScore gw=HuntressScore.evaluate(f,441,true);
+  check("recommend weapon when floor provides armor",gw.pass()&&gw.ghostHint().contains("武器")
+    &&gw.explain(true).contains("护甲可替代 · F1 皮甲 +1"));
+  f[1]=new String[]{pos,ring,wand,shortsword,scroll};
+  HuntressScore ga=HuntressScore.evaluate(f,441,true);
+  check("recommend armor when floor provides weapon",ga.pass()&&ga.ghostHint().contains("护甲")
+    &&ga.explain(true).contains("武器可替代 · F1 Shortsword +1"));
+  f[1]=new String[]{pos,ring,wand,shortsword,leather,scroll};
+  check("tie explicit",HuntressScore.evaluate(f,441,true).explain(true).contains("两项同分"));
+  f[2]=new String[]{ghostWeapon,plusPlate.replace("HEAP","GHOST")};
+  f[12]=new String[]{pos,pos,pos,scroll,scroll,scroll};
+  HuntressScore gp=HuntressScore.evaluate(f,441,true);
+  check("required ghost plate",gp.pass()&&gp.ghostHint().contains("板甲")&&gp.explain(true).contains("缺天然强化板甲"));
+  e=reset();e.run(()->open(good));
+  check("live report",EliteReport.available()&&e.message().equals(EliteReport.text())&&e.progress().contains("1"));
+  check("stable count",e.passed(0)==1&&e.passed(1)==1&&e.passed(2)==1);
+  Bundle archive=new Bundle();EliteReport.save(2,archive);
+  EliteReport.load(2,new Bundle());
+  check("reopen from preview before next save",e.message().equals(EliteReport.text()));
+  InitialSeedPreview.cached=null;EliteReport.load(2,archive);
+  check("reopen from game without sidecar",e.message().equals(EliteReport.text()));
+  Dungeon.seed++;check("other seed protected",!EliteReport.available());Dungeon.seed--;
+  Dungeon.daily=true;check("daily excluded",!EliteReport.available());Dungeon.daily=false;
+  Dungeon.hero.heroClass=HeroClass.CLERIC;
+  check("other class protected",!EliteReport.available());
+  Dungeon.hero.heroClass=HeroClass.HUNTRESS;
+  EliteReport.clear();Bundle manual=new Bundle();EliteReport.save(2,manual);
+  InitialSeedPreview.legacy=f;
+  EliteReport.load(2,manual);
+  check("new manual six-challenge excluded",!EliteReport.available());
+  GamesInProgress.selectedClass=null;
+  EliteReport.load(2,new Bundle());
+  check("legacy report uses saved class",EliteReport.available()&&EliteReport.text().contains("重算")
+    &&!EliteReport.text().contains("局入选")&&GamesInProgress.selectedClass==null);
+  check("actual reward matches advice",EliteReport.ghostAdvice("items.weapon.melee.Shortsword",1,"","items.armor.PlateArmor",1,"").contains("板甲"));
+  check("different enchant hides advice",EliteReport.ghostAdvice("items.weapon.melee.Shortsword",1,"Grim","items.armor.PlateArmor",1,"").isEmpty());
+  check("changed rewards hide advice",EliteReport.ghostAdvice("items.weapon.melee.Shortsword",1,"","items.armor.PlateArmor",0,"").isEmpty());
+  EliteReport.load(2,new Bundle());InitialSeedPreview.missing=16;
+  check("incomplete legacy cache",!EliteReport.available());
+  GamesInProgress.selectedClass=HeroClass.HUNTRESS;
   System.out.println(count+" checks passed");
  }
 }

@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.EliteReport;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -77,6 +78,13 @@ public class WndSadGhost extends Window {
 		titlebar.setRect( 0, 0, WIDTH, 0 );
 		add( titlebar );
 
+		if (Ghost.Quest.weapon!=null && Ghost.Quest.armor!=null) {
+			String advice=EliteReport.ghostAdvice(Ghost.Quest.weapon.getClass().getName(),Ghost.Quest.weapon.trueLevel(),
+					Ghost.Quest.enchant==null ? "" : Ghost.Quest.enchant.getClass().getName(),
+					Ghost.Quest.armor.getClass().getName(),Ghost.Quest.armor.trueLevel(),
+					Ghost.Quest.glyph==null ? "" : Ghost.Quest.glyph.getClass().getName());
+			if (!advice.isEmpty()) message.text(message.text()+"\n\n_"+advice+"_");
+		}
 		message.maxWidth(WIDTH);
 		message.setPos(0, titlebar.bottom() + GAP);
 		add( message );

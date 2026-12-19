@@ -90,7 +90,28 @@ public class HeroSelectScene extends PixelScene {
 	private RenderedTextBlock heroName; //only on landscape
 	private RenderedTextBlock heroDesc; //only on landscape
 	private StyledButton startBtn;
-	private CheckBox huntBox, bowBox;
+	private RunToggle huntBox, bowBox;
+
+	// Programmatic hiding (random hero, manual options) must not change the saved preference.
+	private static class RunToggle extends StyledButton {
+		private final String preference;
+		private boolean selected;
+		RunToggle(String key,String caption) {
+			super(Chrome.Type.GREY_BUTTON_TR,caption,8);
+			preference=key;
+			checked(SPDSettings.enhancement(key));
+		}
+		boolean checked() { return selected; }
+		void checked(boolean value) {
+			selected=value;
+			icon((selected ? Icons.CHECKED : Icons.UNCHECKED).get());
+			textColor(selected ? Window.TITLE_COLOR : 0xDDDDDD);
+		}
+		@Override protected void onClick() {
+			checked(!selected);
+			SPDSettings.enhancement(preference,selected);
+		}
+	}
 	private IconButton infoButton;
 	private IconButton btnOptions;
 	private GameOptions optionsPane;
@@ -196,10 +217,10 @@ public class HeroSelectScene extends PixelScene {
 			heroBtns.add(button);
 		}
 
-		huntBox = new CheckBox(tr("六挑极品搜寻", "6-chal elite"));
+		huntBox = new RunToggle("elite_search",tr("六挑极品搜寻", "6-chal elite"));
 		huntBox.visible = huntBox.active = false;
 		add(huntBox);
-		bowBox = new CheckBox(tr("弓注魔跟随种子", "Seed bow rolls"));
+		bowBox = new RunToggle("seeded_bow",tr("弓注魔随种子", "Seed bow rolls"));
 		bowBox.visible = bowBox.active = false;
 		add(bowBox);
 
@@ -413,23 +434,23 @@ public class HeroSelectScene extends PixelScene {
 		boolean eligible = HuntressSearch.available() && !optionsPane.visible && !SPDSettings.intro();
 		boolean bow = eligible && GamesInProgress.selectedClass==HeroClass.HUNTRESS;
 		boolean show = eligible && (Badges.isUnlocked(Badges.Badge.VICTORY) || DeviceCompat.isDebug());
-		if (!show) huntBox.checked(false);
-		if (!bow) bowBox.checked(false);
+
 		huntBox.visible = show;
 		huntBox.active = show && uiAlpha > 0f;
 		bowBox.visible = bow;
 		bowBox.active = bow && uiAlpha > 0f;
 		if (show || bow) {
 			if (landscape()) {
-				float x=btnOptions.right()+3;
-				float width=Math.min(100,Camera.main.width-insets.right-x-2);
-				huntBox.setRect(x,startBtn.top()+1,width,19);
-				bowBox.setRect(x,startBtn.top()-(show ? 20 : -1),width,19);
+				float x=btnOptions.right()+6;
+				float width=Math.min(94,Camera.main.width-insets.right-x-4);
+				huntBox.setRect(x,startBtn.top(),width,21);
+				bowBox.setRect(x,startBtn.top()-(show ? 24 : 0),width,21);
 			} else {
-				float width=Math.min(96,(Camera.main.width-insets.left-insets.right-6)/2f);
+				float width=Math.min(85,(Camera.main.width-insets.left-insets.right-20)/2f);
 				float center=(Camera.main.width+insets.left-insets.right)/2f;
-				huntBox.setRect(bow ? center-width-1 : center-width/2f,startBtn.top()-23,width,20);
-				bowBox.setRect(show ? center+1 : center-width/2f,startBtn.top()-23,width,20);
+				float y=startBtn.top()-26;
+				huntBox.setRect(bow ? center-width-2 : center-width/2f,y,width,21);
+				bowBox.setRect(show ? center+2 : center-width/2f,y,width,21);
 			}
 			align(huntBox);
 			align(bowBox);
@@ -466,8 +487,8 @@ public class HeroSelectScene extends PixelScene {
 	}
 
 	private void setSelectedHero(HeroClass cl){
-		huntBox.checked(false);
-		bowBox.checked(false);
+		huntBox.checked(SPDSettings.enhancement("elite_search"));
+		bowBox.checked(SPDSettings.enhancement("seeded_bow"));
 		GamesInProgress.selectedClass = cl;
 		GamesInProgress.randomizedClass = false;
 

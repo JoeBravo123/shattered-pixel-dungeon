@@ -11,7 +11,16 @@ final class HuntressScore {
 	private final int[] early = new int[5], prison = new int[5];
 	private final String[] earlyWhy = new String[5], prisonWhy = new String[5];
 	private final int mask;
-	private final EliteProfile profile=EliteProfile.selected();
+	private final EliteProfile profile;
+	private boolean detailed;
+	private String ghostHint="", ghostKey="", ghostReason="";
+	private int ghostId, ghostTier;
+	private final int[] substituteFloor={99,99};
+	private final String[] substitute=new String[2];
+	private int[] rewardQuality;
+	private String ghostLabel;
+	String ghostHint() { return ghostHint; }
+	String ghostKey() { return ghostKey; }
 	private final int[] ready={99,99,99,99};
 	private int timing, comboPoints, bowPoints, reserve, spare, plateNeed, plateLevel, plateId;
 	private String plateWhy, bowWhy;
@@ -36,7 +45,7 @@ final class HuntressScore {
 	private int[] upgrades;
 	private int bowBonus, bowFloor;
 	private String targetWhy;
-	private HuntressScore(int mask) { this.mask = mask; }
+	private HuntressScore(int mask,EliteProfile profile) { this.mask=mask; this.profile=profile; }
 	private boolean on(int flag) { return (mask & flag) != 0; }
 
 	int early() { return sum(early) + aid + bowBonus; }
@@ -64,13 +73,14 @@ final class HuntressScore {
 
 	String explain(boolean zh) {
 		StringBuilder s = new StringBuilder();
-		s.append(zh ? "总分 " : "Score ").append(total()).append(" / ≥").append(TOTAL_MIN);
+		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(TOTAL_MIN);
+		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
 		for (int i=0; i<4; i++) {
-			if (i==0) s.append(zh ? "\n下水道 ≤3层" : "\nSewers ≤F3");
-			if (i==2) s.append(zh ? "\n监狱 ≤8层" : "\nPrison ≤F8");
+			if (i==0) s.append(zh ? "\n_下水道 ≤3层_" : "\n_Sewers ≤F3_");
+			if (i==2) s.append(zh ? "\n_监狱 ≤8层_" : "\n_Prison ≤F8_");
 			s.append("\n").append(gear[i]==null ? "–" : gear[i]);
 		}
-		s.append(zh ? "\n矿洞 ≤13层 " : "\nCaves ≤F13 ").append(caveWhy==null ?
+		s.append(zh ? "\n_矿洞 ≤13层_ " : "\n_Caves ≤F13_ ").append(caveWhy==null ?
 				(zh ? "未见优选甲" : "no preferred armor") : caveWhy);
 		if (plateWhy!=null) {
 			if (caveWhy==null || !caveWhy.startsWith(plateWhy))
@@ -106,12 +116,18 @@ final class HuntressScore {
 	}
 
 	static HuntressScore through(String[][] floors, int mask, boolean zh, int last) {
+		return through(floors,mask,zh,last,EliteProfile.selected());
+	}
+
+	static HuntressScore through(String[][] floors,int mask,boolean zh,int last,EliteProfile profile) {
 		if (last!=SEWERS && last!=PRISON && last!=CAVES && last!=LAST) throw new IllegalArgumentException("Invalid checkpoint");
 		// Collect once, then compare the feasible Ghost x Wandmaker choices.
 		ArrayList<String[]> entries = new ArrayList<>();
 		ArrayList<Integer> depths = new ArrayList<>();
 		int makerCount=0;
 		boolean ghost=false, well=false;
+		String[] ghostItems=new String[2];
+		int[] rewardQuality=new int[2];
 		int[] str = new int[LAST+1];
 		int[] scrolls = new int[LAST+1];
 		for (int f=1; f<=last; f++) {
@@ -129,16 +145,30 @@ final class HuntressScore {
 				if (t[1].endsWith(".PotionOfStrength")) str[f]+=Integer.parseInt(t[4]);
 				// Late floors can supply plate and its budget, never satisfy an earlier gate.
 				if (f>CAVES && !t[1].endsWith(".armor.PlateArmor")) continue;
-				if (t[3].equals("GHOST")) ghost=true;
+				if (t[3].equals("GHOST")) {
+					ghost=true;
+					int index=t[1].contains(".armor.") ? 1 : 0;
+					ghostItems[index]=t[1]+"|"+t[5]+"|"+t[7];
+				}
 				if (t[3].equals("WANDMAKER")) makerCount++;
 				entries.add(t);
 				depths.add(f);
 			}
 		}
 		HuntressScore best=null;
+		HuntressScore[] paths=new HuntressScore[2];
+		if (ghost && last==LAST) {
+			for (String[] t:entries) if (t[3].equals("GHOST")) {
+				int group=t[1].contains(".armor.") ? ARMOR : MELEE;
+				int tier=equipmentTier(t[1].substring(t[1].lastIndexOf('.')+1));
+				rewardQuality[group]=grade(group,tier,Integer.parseInt(t[5]));
+			}
+		}
 		for (int g=0; g<(ghost?2:1); g++) {
 			for (int w=0; w<Math.max(1,makerCount); w++) {
-				HuntressScore candidate=new HuntressScore(mask);
+				HuntressScore candidate=new HuntressScore(mask,profile);
+				candidate.detailed=last==LAST;
+				candidate.rewardQuality=rewardQuality;
 				candidate.upgrades=scrolls;
 				if (well) candidate.supply(5);
 				int option=0;
@@ -150,10 +180,44 @@ final class HuntressScore {
 				}
 				if (candidate.profile==EliteProfile.HUNTRESS && last==LAST) candidate.bowResources(floors,last,zh);
 				candidate.finish(last,zh,str);
+				if (paths[g]==null || candidate.betterThan(paths[g])) paths[g]=candidate;
 				if (best==null || candidate.betterThan(best)) best=candidate;
 			}
 		}
+		if (last==LAST && ghostItems[0]!=null && ghostItems[1]!=null && best.pass()) {
+			HuntressScore weapon=paths[0], armor=paths[1];
+			boolean tie=weapon.pass() && armor.pass() && weapon.total()==armor.total();
+			// Equal scores: prefer the piece without an accessible replacement, then the one used by the plan.
+			if (tie) {
+				if ((armor.substitute[ARMOR]==null)!=(weapon.substitute[MELEE]==null))
+					best=armor.substitute[ARMOR]==null ? armor : weapon;
+				else if (armor.usesGhost()!=weapon.usesGhost()) best=armor.usesGhost() ? armor : weapon;
+				else if (armor.ghostTier>weapon.ghostTier) best=armor;
+			}
+			best.describeGhost(best==armor, best==armor ? weapon : armor, ghostItems, tie, zh);
+		}
 		return best;
+	}
+
+	private boolean usesGhost() { return ghostId>0 && kept(ghostId); }
+
+	private void describeGhost(boolean armor,HuntressScore other,String[] items,boolean tie,boolean zh) {
+		if (ghostLabel==null || other.ghostLabel==null) return;
+		ghostKey=items[0]+"|"+items[1];
+		ghostHint=(zh ? "幽灵推荐" : "Ghost · ")+(armor ? (zh ? "护甲" : "armor") : (zh ? "武器" : "weapon"))
+				+" · "+ghostLabel;
+		String reason;
+		if (tie) reason=zh ? "两项同分，均可过线。" : "Both choices tie and qualify.";
+		else if (other.gates()<2) reason=other.gates()==0 ? (zh ? "换选会缺第3层过渡装。" : "Other choice misses F3 gear.")
+				: (zh ? "换选会缺第8层过渡装。" : "Other choice misses F8 gear.");
+		else if (!other.hasPlate()) reason=zh ? "换选会缺天然强化板甲。" : "Other choice misses natural plate.";
+		else if (!other.strongPair()) reason=zh ? "换选会失去关键搭配。" : "Other choice loses the synergy.";
+		else reason=(zh ? "换选总分 " : "Alternative score ")+other.total()+(zh ? "。" : ".");
+		int otherSlot=armor ? MELEE : ARMOR;
+		boolean equivalent=substitute[otherSlot]!=null;
+		String alternative=equivalent ? substitute[otherSlot] : gear[otherSlot+2];
+		ghostReason=reason+"\n"+(armor ? (zh ? "武器" : "Weapon") : (zh ? "护甲" : "Armor"))
+				+(equivalent ? (zh ? "可替代 · " : " alternative · ") : (zh ? "过渡用 · " : " bridge · "))+alternative;
 	}
 
 	private boolean betterThan(HuntressScore other) {
@@ -354,6 +418,28 @@ final class HuntressScore {
 		}
 	}
 
+	private static int equipmentTier(String name) {
+		switch(name) {
+			case "LeatherArmor": return 2;
+			case "MailArmor": return 3;
+			case "ScaleArmor": return 4;
+			case "PlateArmor": return 5;
+			case "HandAxe": case "Shortsword": case "Spear": case "Quarterstaff":
+			case "Dirk": case "Sickle": return 2;
+			case "Sword": case "Mace": case "Scimitar": case "RoundShield":
+			case "Sai": case "Whip": return 3;
+			case "Longsword": case "BattleAxe": case "Flail": case "RunicBlade":
+			case "AssassinsBlade": case "Crossbow": case "Katana": return 4;
+			case "Greatsword": case "WarHammer": case "Glaive": case "Greataxe":
+			case "Greatshield": case "Gauntlet": case "WarScythe": return 5;
+			default: return 0;
+		}
+	}
+
+	private static int grade(int group,int tier,int plus) {
+		return group==ARMOR ? tier*(2+plus)+plus : 2*tier+plus;
+	}
+
 	private void item(int f, String[] t, int[] str, boolean zh) {
 		String name=t[1].substring(t[1].lastIndexOf('.')+1);
 		int plus=Integer.parseInt(t[5]);
@@ -363,25 +449,11 @@ final class HuntressScore {
 		if (f<=SEWERS && (name.equals("Pasty") || name.equals("MysteryMeat") || name.equals("MeatPie")))
 			supply(on(Challenges.NO_FOOD) ? 3 : 1);
 
-		int group, points, investment=0, tier=0;
-		String label;
-		switch(name) {
-			case "LeatherArmor": tier=2; label="皮甲"; break;
-			case "MailArmor": tier=3; label="链甲"; break;
-			case "ScaleArmor": tier=4; label="鳞甲"; break;
-			case "PlateArmor": tier=5; label="板甲"; break;
-			case "HandAxe": case "Shortsword": case "Spear": case "Quarterstaff":
-			case "Dirk": case "Sickle": tier=2; label="二阶武器"; break;
-			case "Sword": case "Mace": case "Scimitar": case "RoundShield":
-			case "Sai": case "Whip": tier=3; label="三阶武器"; break;
-			case "Longsword": case "BattleAxe": case "Flail": case "RunicBlade":
-			case "AssassinsBlade": case "Crossbow": case "Katana": tier=4; label="四阶武器"; break;
-			case "Greatsword": case "WarHammer": case "Glaive": case "Greataxe":
-			case "Greatshield": case "Gauntlet": case "WarScythe": tier=5; label="五阶武器"; break;
-			default: label=null;
-		}
+		int group, points, investment=0, tier=equipmentTier(name);
+		String label=name;
 		if (tier>0) {
 			boolean armor=t[1].contains(".armor.");
+			if (armor) label=tier==2 ? "皮甲" : tier==3 ? "链甲" : tier==4 ? "鳞甲" : "板甲";
 			if (armor && on(Challenges.NO_ARMOR)) return;
 			group=armor ? ARMOR : MELEE;
 			equipment.add(t[1]);
@@ -431,12 +503,18 @@ final class HuntressScore {
 			}
 			if (group!=TOOL) points+=Math.min(3,plus)*3;
 		}
-		String why="F"+f+" "+(zh ? label : name)+(plus>0 ? " +"+plus : "");
+		String display=tier>0 && group==MELEE && detailed ? RunSeedReport.label(t[1]) : (zh ? label : name);
+		String why="F"+f+" "+display+(plus>0 ? " +"+plus : "");
+		if (tier>0 && t[3].equals("GHOST")) {
+			ghostId=equipment.size();
+			ghostLabel=why;
+			ghostTier=tier;
+		}
 		if (t[3].equals("GHOST")) why+=zh ? " (幽灵)" : " (Ghost)";
 		if (t[3].equals("WANDMAKER")) why+=zh ? " (杖匠)" : " (Wandmaker)";
 		if (investment>target) {
 			target=investment;
-			targetWhy=why+"  +"+investment;
+			targetWhy=why+(zh ? "（加分 " : " (points ")+investment+(zh ? "）" : ")");
 			targetPick=group==MELEE ? equipment.size() : 0;
 		}
 		if (group==RING || group==WAND) {
@@ -492,13 +570,18 @@ final class HuntressScore {
 			}
 			if (bonus>caveBonus) { caveBonus=bonus; caveWhy=plan; cavePick=equipment.size(); }
 		}
+		if (usable>f && usable<=LAST) why+=zh ? " (F"+usable+"可用)" : " (use F"+usable+")";
+		if (tier>0 && detailed && !t[3].equals("GHOST") && usable<=LAST && rewardQuality[group]>0
+				&& grade(group,tier,plus)>=rewardQuality[group] && usable<substituteFloor[group]) {
+			substituteFloor[group]=usable;
+			substitute[group]=why;
+		}
 		if (usable>PRISON) return;
-		if (usable>f) why+=zh ? " (F"+usable+"可用)" : " (use F"+usable+")";
 		if (tier>0) {
 			if (plus<1) return;
 			// +3 leather has 3–10 DR, +1 mail 1–9. A +3 T2 weapon
 			// is our conservative carry-over proxy for a +1 T3.
-			int value=group==ARMOR ? tier*(2+plus)+plus : 2*tier+plus;
+			int value=grade(group,tier,plus);
 			if (usable<=SEWERS) ready[group]=Math.min(ready[group],usable);
 			if (tier>=3 || plus>=3) ready[group+2]=Math.min(ready[group+2],usable);
 			if (usable<=SEWERS) record(group,value,points-2*Math.max(0,usable-2),why);

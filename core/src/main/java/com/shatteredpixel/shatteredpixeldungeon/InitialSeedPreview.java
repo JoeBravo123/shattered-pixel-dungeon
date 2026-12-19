@@ -60,6 +60,7 @@ public final class InitialSeedPreview {
 	public static boolean simulating() { return Boolean.TRUE.equals(sim.get()); }
 
 	public static void prepareNewRun() {
+		EliteReport.clear();
 		Dungeon.seedPreviewId = 0;
 		Dungeon.seedPreviewStatus = "";
 		clearMemory();
@@ -391,6 +392,20 @@ public final class InitialSeedPreview {
 		Bundle data=b.getBundle("vault");
 		return !data.isNull() && data.getInt("floor")==depth ? data : null;
 	}
+	// Persist the accepted summary with the verified preview immediately, without rewriting game.dat.
+	static void rememberReport(Bundle report) {
+		Bundle b=cache();
+		if (b==null) return;
+		b.put(EliteReport.KEY,report);
+		pendingPersist=true;
+		persistPending(GamesInProgress.curSlot);
+	}
+
+	static Bundle savedReport() {
+		Bundle b=cache();
+		return b!=null && b.contains(EliteReport.KEY) ? b.getBundle(EliteReport.KEY) : null;
+	}
+
 	private static Bundle cache() {
 		if (Dungeon.seedPreviewId==0 || Dungeon.hero==null || Dungeon.daily || Dungeon.dailyReplay) return null;
 		if (Dungeon.initialVersion!=Game.versionCode) {cacheIssue="version"; return null;}

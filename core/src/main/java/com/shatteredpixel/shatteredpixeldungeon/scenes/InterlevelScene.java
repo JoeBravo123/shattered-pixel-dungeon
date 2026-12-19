@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEliteReport;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
@@ -104,6 +105,8 @@ public class InterlevelScene extends PixelScene {
 	public Image background;
 
 	private RenderedTextBlock loadingText;
+	private final RenderedTextBlock[] huntCounts=new RenderedTextBlock[3];
+	private float nextProgress;
 
 	private RenderedTextBlock storyMessage;
 	private ShadowBox storyBG;
@@ -283,10 +286,30 @@ public class InterlevelScene extends PixelScene {
 
 		if (hunt!=null) {
 			final HuntressSearch batch=hunt;
+			// Fixed anchors. Only the evaluated count changes frequently, never the column positions.
+			float cell=Math.min(50f,(w-16)/3f);
+			float left=insets.left+(w-cell*3)/2f;
+			float base=insets.top+h-9;
+			loadingText.text(batch.progress());
+			loadingText.setPos(left,base-32);
+			align(loadingText);
+			String[] labels={Enhancements.tr("F3 过渡","F3 Gear"),Enhancements.tr("F8 过渡","F8 Gear"),Enhancements.tr("F16 板甲","F16 Plate")};
+			for (int i=0;i<3;i++) {
+				RenderedTextBlock label=PixelScene.renderTextBlock(labels[i],7);
+				label.hardlight(0xFFDD77);
+				label.setPos(left+i*cell,base-18);
+				align(label);
+				add(label);
+				huntCounts[i]=PixelScene.renderTextBlock("0",8);
+				huntCounts[i].setPos(left+i*cell,base-8);
+				align(huntCounts[i]);
+				add(huntCounts[i]);
+			}
 			StyledButton stopButton=new StyledButton(Chrome.Type.TOAST_TR,
 					Enhancements.tr("评完本局停止","Stop after this run"),9) {
 				@Override protected void onClick() {
 					batch.cancel();
+					nextProgress=0;
 					enable(false);
 				}
 			};
@@ -493,11 +516,15 @@ public class InterlevelScene extends PixelScene {
 		}
 
 		if (hunt!=null) {
-			String status=hunt.progress();
-			if (InitialSeedPreview.progress>0) status+="  "+InitialSeedPreview.progress+"/25";
-			if (!status.equals(loadingText.text())) loadingText.text(status);
-			loadingText.setPos(insets.left+(Camera.main.width-insets.left-insets.right-loadingText.width())/2f,
-					loadingText.top());
+			if (waitingTime>=nextProgress) {
+				nextProgress=waitingTime+0.75f;
+				String status=hunt.progress();
+				if (!status.equals(loadingText.text())) loadingText.text(status);
+				for (int i=0;i<huntCounts.length;i++) {
+					String value=Integer.toString(hunt.passed(i));
+					if (!value.equals(huntCounts[i].text())) huntCounts[i].text(value);
+				}
+			}
 		} else if (InitialSeedPreview.progress > 0) {
 			String text = InitialSeedPreview.vaultPhase
 					? Enhancements.tr("宝库预分析中", "Vault preview")
@@ -563,7 +590,7 @@ public class InterlevelScene extends PixelScene {
 							new Game.SceneChangeCallback() {
 						@Override public void beforeCreate() {}
 						@Override public void afterCreate() {
-							Game.scene().addToFront(new WndMessage(done.message()));
+							Game.scene().addToFront(done.matched() ? new WndEliteReport() : new WndMessage(done.message()));
 						}
 					});
 				}

@@ -189,7 +189,7 @@ public final class RunSeedReport {
 		lines.addAll(savedRooms(level));
 		Collections.sort(lines); return lines.toArray(new String[0]);
 	}
-	private static String label(String cls) {
+	static String label(String cls) {
 		String key=cls.startsWith(PREFIX)?cls.substring(PREFIX.length()):cls;
 		if (key.startsWith("levels.rooms.")) {
 			String simple=key.substring(key.lastIndexOf('.')+1);

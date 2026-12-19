@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.EliteReport;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEliteReport;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
@@ -69,7 +71,7 @@ public class MenuPane extends Component {
 	private NinePatch versionOverflowBG;
 
 	private DangerIndicator danger;
-	private PreviewShortcut mapShortcut, seedShortcut;
+	private PreviewShortcut mapShortcut, seedShortcut, reportShortcut;
 
 	public static final int WIDTH = 31;
 
@@ -156,6 +158,12 @@ public class MenuPane extends Component {
 		add(mapShortcut);
 		seedShortcut = new PreviewShortcut(Icons.SEED, true);
 		add(seedShortcut);
+		reportShortcut=new PreviewShortcut(Icons.RANKINGS,false) {
+			@Override protected String hoverText(){ return Enhancements.tr("六挑搜寻报告","Elite run report"); }
+			@Override protected void onClick(){ GameScene.show(new WndEliteReport()); }
+		};
+		add(reportShortcut);
+		reportShortcut.setShown(EliteReport.available());
 
 		add( pickedUp = new Toolbar.PickedUpItem());
 	}
@@ -230,6 +238,7 @@ public class MenuPane extends Component {
 		float right = x + WIDTH;
 		mapShortcut.setRect(right-18, top, 18, 18);
 		seedShortcut.setRect(right-18, top+(map ? 20 : 0), 18, 18);
+		reportShortcut.setRect(right-18,top+(map ? 20 : 0)+(seed ? 20 : 0),18,18);
 	}
 
 	@Override public void update() {
@@ -239,7 +248,7 @@ public class MenuPane extends Component {
 		if (map != mapShortcut.visible || seed != seedShortcut.visible) layoutEnhancementShortcuts();
 	}
 
-	private static final class PreviewShortcut extends IconButton {
+	private static class PreviewShortcut extends IconButton {
 		private final boolean seed;
 		private static final float OPACITY = 0.65f;
 
