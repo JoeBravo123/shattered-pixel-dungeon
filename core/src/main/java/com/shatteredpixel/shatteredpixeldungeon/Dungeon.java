@@ -217,6 +217,7 @@ public class Dungeon {
 
 	//we initialize the seed separately so that things like interlevelscene can access it early
 	public static void initSeed(){
+		BowRolls.start(false);
 		if (daily) {
 			//Ensures that daily seeds are not in the range of user-enterable seeds
 			seed = SPDSettings.lastDaily() + DungeonSeed.TOTAL_SEEDS;
@@ -637,6 +638,7 @@ public class Dungeon {
 			bundle.put( SEED, seed );
 			if (seedPreviewId != 0) bundle.put("enhancement_seed_preview_id", seedPreviewId);
 			if (!seedPreviewStatus.isEmpty()) bundle.put("enhancement_seed_preview_status", seedPreviewStatus);
+			BowRolls.save(bundle);
 			InitialSeedPreview.storeFallback(save,bundle);
 			bundle.put( CUSTOM_SEED, customSeedText );
 			bundle.put( DAILY, daily );
@@ -746,6 +748,7 @@ public class Dungeon {
 		customSeedText = bundle.getString( CUSTOM_SEED );
 		daily = bundle.getBoolean( DAILY );
 		dailyReplay = bundle.getBoolean( DAILY_REPLAY );
+		BowRolls.load(bundle);
 
 		Actor.clear();
 		Actor.restoreNextID( bundle );

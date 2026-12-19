@@ -141,10 +141,11 @@ public final class InitialSeedPreview {
 				completedFloors++;
 				if (checkpoint!=null && depth<=HuntressScore.LAST && completedFloors==depth) {
 					checkpoint[depth]=lines.toArray(new String[0]);
-					if (depth==HuntressScore.SEWERS || depth==HuntressScore.PRISON || depth==HuntressScore.LAST) {
+					if (depth==HuntressScore.SEWERS || depth==HuntressScore.PRISON || depth==HuntressScore.CAVES || depth==HuntressScore.LAST) {
 						HuntressScore rating=HuntressScore.through(checkpoint,challenges,false,depth);
 						int needed=depth==HuntressScore.SEWERS ? 1 : 2;
-						if (rating.gates()<needed || (depth==HuntressScore.LAST && !rating.pass())) {
+						if (rating.gates()<needed || (depth==HuntressScore.CAVES && !rating.hasSupport())
+								|| (depth==HuntressScore.LAST && !rating.pass())) {
 							cutoff=depth;
 							break;
 						}

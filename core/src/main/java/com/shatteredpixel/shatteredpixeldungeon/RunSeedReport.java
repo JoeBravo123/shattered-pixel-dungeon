@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.AmbitiousImpR
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
@@ -284,6 +285,10 @@ public final class RunSeedReport {
 		StringBuilder out=new StringBuilder(cached
 				?Enhancements.tr("开局预测 · 实际结果可能不同","Initial forecast · actual results may differ")
 				:Enhancements.tr("无开局缓存，仅显示已有楼层记录","No initial cache · available floor records only"));
+		if (BowRolls.enabled() && Dungeon.hero!=null) {
+			SpiritBow bow=Dungeon.hero.belongings.getItem(SpiritBow.class);
+			if (bow!=null) out.append(Enhancements.tr("\n灵能弓下次注魔 · ","\nNext bow scroll · ")).append(BowRolls.preview(bow));
+		}
 		String status=InitialSeedPreview.statusText();
 		if(!status.isEmpty()) out.append("\n").append(status);
 		int catalyst=0,imp=0;

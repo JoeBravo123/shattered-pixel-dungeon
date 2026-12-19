@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.BowRolls;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.HuntressSearch;
 import static com.shatteredpixel.shatteredpixeldungeon.Enhancements.tr;
@@ -89,7 +90,7 @@ public class HeroSelectScene extends PixelScene {
 	private RenderedTextBlock heroName; //only on landscape
 	private RenderedTextBlock heroDesc; //only on landscape
 	private StyledButton startBtn;
-	private CheckBox huntBox;
+	private CheckBox huntBox, bowBox;
 	private IconButton infoButton;
 	private IconButton btnOptions;
 	private GameOptions optionsPane;
@@ -195,9 +196,12 @@ public class HeroSelectScene extends PixelScene {
 			heroBtns.add(button);
 		}
 
-		huntBox = new CheckBox(tr("六挑搜寻", "6-chal search"));
+		huntBox = new CheckBox(tr("六挑极品搜寻", "6-chal elite"));
 		huntBox.visible = huntBox.active = false;
 		add(huntBox);
+		bowBox = new CheckBox(tr("弓注魔跟随种子", "Seed bow rolls"));
+		bowBox.visible = bowBox.active = false;
+		add(bowBox);
 
 		optionsPane = new GameOptions();
 		optionsPane.visible = optionsPane.active = false;
@@ -406,24 +410,36 @@ public class HeroSelectScene extends PixelScene {
 	}
 
 	private void showHuntBox() {
-		boolean show = HuntressSearch.available() && !optionsPane.visible && !SPDSettings.intro()
-				&& (Badges.isUnlocked(Badges.Badge.VICTORY) || DeviceCompat.isDebug());
+		boolean eligible = HuntressSearch.available() && !optionsPane.visible && !SPDSettings.intro();
+		boolean bow = eligible && GamesInProgress.selectedClass==HeroClass.HUNTRESS;
+		boolean show = eligible && (Badges.isUnlocked(Badges.Badge.VICTORY) || DeviceCompat.isDebug());
 		if (!show) huntBox.checked(false);
+		if (!bow) bowBox.checked(false);
 		huntBox.visible = show;
 		huntBox.active = show && uiAlpha > 0f;
-		if (show) {
+		bowBox.visible = bow;
+		bowBox.active = bow && uiAlpha > 0f;
+		if (show || bow) {
 			if (landscape()) {
-				huntBox.setRect(btnOptions.right()+3, startBtn.top()+1, 88, 19);
+				float x=btnOptions.right()+3;
+				float width=Math.min(100,Camera.main.width-insets.right-x-2);
+				huntBox.setRect(x,startBtn.top()+1,width,19);
+				bowBox.setRect(x,startBtn.top()-(show ? 20 : -1),width,19);
 			} else {
-				huntBox.setRect((Camera.main.width-88)/2f, startBtn.top()-23, 88, 20);
+				float width=Math.min(96,(Camera.main.width-insets.left-insets.right-6)/2f);
+				float center=(Camera.main.width+insets.left-insets.right)/2f;
+				huntBox.setRect(bow ? center-width-1 : center-width/2f,startBtn.top()-23,width,20);
+				bowBox.setRect(show ? center+1 : center-width/2f,startBtn.top()-23,width,20);
 			}
 			align(huntBox);
+			align(bowBox);
 		}
 	}
 
 	private void beginRun(boolean search) {
 		if (search && !HuntressSearch.available()) return;
-		InterlevelScene.hunt = search ? new HuntressSearch() : null;
+		boolean seededBow = bowBox.visible && bowBox.checked() && HuntressSearch.available();
+		InterlevelScene.hunt = search ? new HuntressSearch(seededBow) : null;
 		Dungeon.hero = null;
 		Dungeon.daily = Dungeon.dailyReplay = false;
 		if (search) {
@@ -431,6 +447,7 @@ public class HeroSelectScene extends PixelScene {
 			Dungeon.seed = DungeonSeed.randomSeed();
 		} else {
 			Dungeon.initSeed();
+			BowRolls.start(seededBow);
 		}
 		ActionIndicator.clearAction();
 		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
@@ -450,6 +467,7 @@ public class HeroSelectScene extends PixelScene {
 
 	private void setSelectedHero(HeroClass cl){
 		huntBox.checked(false);
+		bowBox.checked(false);
 		GamesInProgress.selectedClass = cl;
 		GamesInProgress.randomizedClass = false;
 
@@ -556,6 +574,8 @@ public class HeroSelectScene extends PixelScene {
 		startBtn.alpha(alpha);
 		huntBox.active = huntBox.visible && alpha != 0;
 		huntBox.alpha(alpha);
+		bowBox.active = bowBox.visible && alpha != 0;
+		bowBox.alpha(alpha);
 		btnExit.enable(btnExit.visible && alpha != 0);
 		btnExit.icon().alpha(alpha);
 		optionsPane.active = optionsPane.visible && alpha != 0;
