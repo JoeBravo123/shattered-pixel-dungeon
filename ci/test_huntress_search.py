@@ -115,6 +115,7 @@ public class Trial {
  static String leather=item("armor.LeatherArmor",1),shortsword=item("weapon.melee.Shortsword",1);
  static String mail=item("armor.MailArmor",1),sword=item("weapon.melee.Sword",1);
  static String[] good={ring,wand,pos,pos,pos,leather,shortsword,mail,sword},bad={plate};
+ static String[] earlyStrong(){return new String[]{pos,pos,pos,item("armor.LeatherArmor",3),item("weapon.melee.Shortsword",3)};}
  static String[][] floors(String... first){
   String[][] f=new String[20][0];f[1]=first;return f;
  }
@@ -143,7 +144,7 @@ public class Trial {
  }
  public static void main(String[] args){
   check("six selected",Challenges.activeChallenges(441)==6 && HuntressSearch.available());
-  check("bow alone cannot bypass gear",!score(ring,wand).pass() && score(ring,wand).total()==55);
+  check("bow alone cannot bypass gear",!score(ring,wand).pass() && score(ring,wand).total()==63);
   check("full strong loadout",score(good).pass());
   check("correct preset",HuntressSearch.MASK==441);
   check("new threshold",HuntressScore.TOTAL_MIN==80);
@@ -220,17 +221,17 @@ public class Trial {
   check("no carry +2",score(pos,item("armor.LeatherArmor",2),item("weapon.melee.Shortsword",2)).gates()==1);
   f=floors(pos,leather,shortsword);f[6]=new String[]{pos,pos,mail,sword};f[13]=new String[]{pos,pos,pos,scroll,scroll,scroll,scroll,item("armor.PlateArmor",1)};
   HuntressScore p=HuntressScore.evaluate(f,441,true);
-  check("plate plan",!p.pass()&&p.total()==68&&p.explain(true).contains("需2卷"));
+  check("plate plan",!p.pass()&&p.total()==57&&p.explain(true).contains("需2卷"));
   f[13]=new String[]{pos,pos,pos,scroll,scroll,scroll,scroll,item("armor.PlateArmor",1),item("rings.RingOfHaste",0)};
+  f[2]=new String[]{item("potions.PotionOfHealing",0)};
   HuntressScore exact=HuntressScore.evaluate(f,441,true);
   check("80 accepts",exact.pass()&&exact.total()==80);
-  f[13][8]=item("rings.RingOfArcana",0);
-  f[2]=new String[]{lab,energy.replace("|6|","|5|"),scroll};
+  f[2]=new String[]{stone};
   HuntressScore below=HuntressScore.evaluate(f,441,true);
   check("79 rejects",!below.pass()&&below.total()==79);
   f[2]=new String[0];
   f[14]=f[13];f[13]=new String[0];
-  check("F14 forbidden",HuntressScore.evaluate(f,441,true).total()==50);
+  check("F14 forbidden",HuntressScore.evaluate(f,441,true).total()==39);
   f[13]=new String[]{pos,pos,scroll,scroll,scroll,scroll,scroll,scroll,scroll,item("armor.PlateArmor",1)};
   check("15 str five upgrades",HuntressScore.evaluate(f,441,true).explain(true).contains("需5卷"));
   f[13][6]=ring;
@@ -272,6 +273,68 @@ public class Trial {
   e=reset();Dungeon.seedPreviewStatus="hunt:13";e.run(()->open(good));
   check("score disagreement protects save",errors==1&&Dungeon.deletes==0);
   check("scope always cleared",!HuntressSearch.active());
+  // The old score jumped from 76 to 80 when a redundant leather armor appeared.
+  String[][] demo=floors(scroll);
+  demo[2]=new String[]{pos,item("armor.LeatherArmor",3).replace("HEAP","GHOST"),shortsword,item("potions.PotionOfHealing",0)};
+  demo[3]=new String[]{lab,energy.replace("|6|","|5|"),scroll};
+  demo[4]=new String[]{pos,scroll};
+  demo[6]=new String[]{pos,sword,scroll};demo[8]=new String[]{pos,scroll};demo[12]=new String[]{pos,scroll};
+  demo[13]=new String[]{pos,scroll,item("armor.PlateArmor",1)};
+  String spare=item("armor.LeatherArmor",0);
+  HuntressScore before=HuntressScore.evaluate(demo,441,true);
+  check("no support penalty",before.total()==66&&!before.hasSupport());
+  demo[7]=new String[]{spare};
+  check("obsolete armor gives zero",HuntressScore.evaluate(demo,441,true).total()==before.total());
+  demo[7]=new String[]{spare,spare};
+  check("second obsolete armor gives zero",HuntressScore.evaluate(demo,441,true).total()==before.total());
+  demo[7]=new String[]{spare,spare,spare};
+  check("third obsolete piece costs one",HuntressScore.evaluate(demo,441,true).total()==before.total()-1);
+  demo[7]=new String[]{spare,spare,spare,spare,spare,spare};
+  check("surplus capped",HuntressScore.evaluate(demo,441,true).total()==before.total()-3);
+  demo[7]=new String[]{item("armor.PlateArmor",0)};
+  check("spare plate gives two",HuntressScore.evaluate(demo,441,true).total()==before.total()+2);
+  demo[7]=new String[]{item("armor.PlateArmor",0).replace("false","true")};
+  check("cursed donor excluded",HuntressScore.evaluate(demo,441,true).total()==before.total());
+  demo[7]=new String[0];
+  String maker=wand.replace("HEAP","WANDMAKER");
+  demo[9]=new String[]{maker};
+  HuntressScore nine=HuntressScore.evaluate(demo,441,true);
+  check("F9 wand counts",nine.total()==73&&nine.hasSupport()&&nine.explain(true).contains("杖匠"));
+  demo[8]=new String[]{pos,scroll,maker}; demo[9]=new String[0];
+  check("F8 wand removes one penalty",HuntressScore.evaluate(demo,441,true).total()==81);
+  demo[13]=new String[]{pos,scroll,item("armor.PlateArmor",1),ring};
+  check("late ring qualifies for diversity",HuntressScore.evaluate(demo,441,true).explain(true).contains("戒指＋法杖 +8"));
+  demo[8]=new String[]{pos,scroll,maker,ring};
+  demo[13]=new String[]{pos,scroll,item("armor.PlateArmor",1)};
+  check("both F8 roles",!HuntressScore.evaluate(demo,441,true).explain(true).contains("8层缺"));
+  String acid=item("wands.WandOfCorrosion",0),regen=item("wands.WandOfRegrowth",0);
+  String haste=item("rings.RingOfHaste",0),furor=item("rings.RingOfFuror",0),arcana=item("rings.RingOfArcana",0);
+  check("wandmaker cannot pair with itself",score(maker,acid.replace("HEAP","WANDMAKER")).total()==score(maker).total());
+  check("wandmaker choose complementary",score(wand,maker,acid.replace("HEAP","WANDMAKER")).total()==score(wand).total()+5);
+  check("acid regrowth",score(acid,regen).total()==score(acid).total()+5);
+  check("acid blast",score(acid,wand).total()==score(acid).total()+5);
+  check("haste blast",score(haste,wand).total()==score(haste).total()+score(wand).total()+23);
+  check("sharp haste",score(ring,haste).total()==score(ring).total()+5);
+  check("sharp furor",score(ring,furor).total()==score(ring).total()+5);
+  check("single combo cap",score(ring,haste,furor).total()==score(ring,furor).total());
+  check("no cursed pair",score(ring,haste.replace("false","true")).total()==score(ring).total());
+  check("no shop pair",score(ring,haste.replace("HEAP","FOR_SALE")).total()==score(ring).total());
+  check("arcana proven enchant",score(pos,arcana,shortsword+"items.weapon.enchantments.Elastic").total()==score(pos,arcana,shortsword).total()+5);
+  check("arcana no hypothetical roll",score(arcana,stone).total()==score(arcana).total()+3);
+  check("no arcana from discarded item",score(pos,arcana,shortsword,item("weapon.melee.Dirk",0)+"items.weapon.enchantments.Grim").total()==score(pos,arcana,shortsword).total());
+  check("no support despite score",score(pos,pos,pos,pos,pos,pos,item("armor.LeatherArmor",3),item("weapon.melee.Spear",3),plate,item("weapon.melee.Glaive",3),item("artifacts.HornOfPlenty",0)).total()>=80 &&
+   !score(pos,pos,pos,pos,pos,pos,item("armor.LeatherArmor",3),item("weapon.melee.Spear",3),plate,item("weapon.melee.Glaive",3),item("artifacts.HornOfPlenty",0)).pass());
+  check("select top five rings",score(ring).hasSupport()&&score(haste).hasSupport()&&score(arcana).hasSupport()
+      &&score(item("rings.RingOfAccuracy",0)).hasSupport()&&score(furor).hasSupport()&&!score(item("rings.RingOfWealth",0)).hasSupport());
+  f=floors(earlyStrong());
+  f[8]=new String[]{item("weapon.melee.Sword",1),item("armor.MailArmor",1)};
+  check("equal replacements add nothing",HuntressScore.evaluate(f,441,true).total()==score(earlyStrong()).total());
+  f[8]=new String[]{item("weapon.melee.Sword",2),item("armor.MailArmor",2)};
+  check("better replacements add marginal value",HuntressScore.evaluate(f,441,true).total()==score(earlyStrong()).total()+5);
+  f=floors(ring,wand); f[8]=new String[]{ring,wand}; f[13]=new String[]{ring,wand};
+  check("same support never stacks",HuntressScore.evaluate(f,441,true).total()==score(ring,wand).total());
+  f=floors(); f[14]=new String[]{ring,wand};
+  check("F14 supplies cannot qualify",!HuntressScore.evaluate(f,441,true).hasSupport());
   System.out.println(count+" checks passed");
  }
 }

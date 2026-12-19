@@ -100,7 +100,7 @@ public final class HuntressSearch {
 	}
 
 	public void run(Start start) {
-		int best=0;
+		int best=0, missingSupport=0;
 		batch.set(true);
 		try {
 			while (!stop && attempt<LIMIT) {
@@ -127,7 +127,10 @@ public final class HuntressSearch {
 						matched=true;
 						return;
 					}
-					if (score.gates()==2) best=Math.max(best,score.total());
+					if (score.gates()==2) {
+						if (!score.hasSupport()) missingSupport++;
+						else best=Math.max(best,score.total());
+					}
 					// Do not use deleteGame(slot,true): it sweeps all depth files.
 					Dungeon.deleteGame(slot,false);
 					if (FileUtils.fileLength(GamesInProgress.gameFile(slot))!=1)
@@ -144,7 +147,9 @@ public final class HuntressSearch {
 			message=(stop ? tr("已停止。","Stopped. ") : tr("本批未命中。","No match. "))
 					+(zh ? "已淘汰 "+attempt+" 局。下水道达标 "+sewerPass+" 局，监狱达标 "+prisonPass+" 局。"
 					: "Discarded "+attempt+" runs. Sewers "+sewerPass+", prison "+prisonPass+".")
-					+(prisonPass==0 ? "" : (zh ? "最高总分 " : " Best ")+best);
+					+(missingSupport==0 ? "" : (zh ? "其中 "+missingSupport+" 局到13层仍缺优选戒指和实用法杖。" :
+							" No preferred ring or useful wand by F13 in "+missingSupport+" runs."))
+					+(prisonPass==missingSupport ? "" : (zh ? "其余最高分 " : " Best eligible ")+best);
 		} catch (IOException | RuntimeException | LinkageError ex) {
 			if (slot>=1 && slot<=GamesInProgress.MAX_SLOTS) GamesInProgress.setUnknown(slot);
 			message=tr("开局、评分或存档核验异常，已停止。请检查存档槽 ",

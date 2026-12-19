@@ -1,5 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
+import java.util.ArrayList;
+
 /** Pure scoring of E3 report entries. Never instantiate items or touch the game's RNG. */
 final class HuntressScore {
 	static final int SEWERS=3, PRISON=8, LAST=13;
@@ -9,7 +11,19 @@ final class HuntressScore {
 	private final String[] earlyWhy = new String[5], prisonWhy = new String[5];
 	private final int mask;
 	private int aid, target, caveBonus;
+	// Indices in equipment are one-based; zero means the slot is empty.
+	private final ArrayList<String> equipment = new ArrayList<>();
+	private final int[] worn = new int[4], wornPoints = new int[4];
+	private int cavePick, targetPick, reforge, surplus;
 	private final String[] gear = new String[4];
+	private final int[] late = new int[5];
+	private final String[] lateWhy = new String[5];
+	private boolean ring, wand, ringBy8, wandBy8, complete;
+	private boolean sharp, haste, arcana, furor, acid, blast, regrowth;
+	private final ArrayList<Integer> enchanted = new ArrayList<>();
+	private int depthPenalty, diversity;
+	private String combo;
+	private String wandChoice;
 	private final int[] quality = new int[4];
 	private String caveWhy;
 	private int[] upgrades;
@@ -26,9 +40,12 @@ final class HuntressScore {
 		return 2;
 	}
 	int total() {
-		return early() + Math.min(22,sum(prison)) + target + caveBonus + 8*gates();
+		return Math.max(0,early() + Math.min(22,sum(prison)) + sum(late)
+				+ target + caveBonus + 8*gates() + diversity + reforge
+				+ (combo==null ? 0 : 5) - depthPenalty - surplus);
 	}
-	boolean pass() { return gates()==2 && total()>=TOTAL_MIN; }
+	boolean hasSupport() { return ring || wand; }
+	boolean pass() { return complete && gates()==2 && hasSupport() && total()>=TOTAL_MIN; }
 	private static int sum(int[] scores) {
 		int s=0;
 		for (int n : scores) s+=n;
@@ -47,8 +64,17 @@ final class HuntressScore {
 				(zh ? "未见优选甲" : "no preferred armor") : caveWhy);
 		for (int i=RING; i<=TOOL; i++) {
 			String pick=early[i]>=prison[i] ? earlyWhy[i] : prisonWhy[i];
+			if (late[i]>0) pick=lateWhy[i];
 			if (pick!=null) s.append("\n").append(pick);
 		}
+		if (wandChoice!=null && s.indexOf(wandChoice)<0) s.append("\n").append(wandChoice);
+		if (diversity>0) s.append(zh ? "\n戒指＋法杖 +8" : "\nRing & wand +8");
+		if (depthPenalty>0) s.append(zh ? "\n8层缺" : "\nF8 missing ")
+				.append(!ringBy8 ? (zh ? "戒指" : "ring ") : "")
+				.append(!wandBy8 ? (zh ? "法杖" : "wand") : "").append(" -").append(depthPenalty);
+		if (combo!=null) s.append("\n").append(combo).append(" +5");
+		if (reforge>0) s.append(zh ? "\n重铸潜力 +2" : "\nReforge potential +2");
+		if (surplus>0) s.append(zh ? "\n冗余装备 -" : "\nSurplus -").append(surplus);
 		if (targetWhy!=null) s.append(zh ? "\n留卷 " : "\nInvest ").append(targetWhy);
 		if (bowBonus>0) s.append(zh ? "\n附魔条件 F" : "\nBow resources F").append(bowFloor);
 		return s.toString();
@@ -60,43 +86,58 @@ final class HuntressScore {
 
 	static HuntressScore through(String[][] floors, int mask, boolean zh, int last) {
 		if (last!=SEWERS && last!=PRISON && last!=LAST) throw new IllegalArgumentException("Invalid checkpoint");
-		// Ghost rewards are mutually exclusive. Compare both builds, never add them.
-		HuntressScore weapon = new HuntressScore(mask), armor = new HuntressScore(mask);
+		// Collect once, then compare the feasible Ghost x Wandmaker choices.
+		ArrayList<String[]> entries = new ArrayList<>();
+		ArrayList<Integer> depths = new ArrayList<>();
+		int makerCount=0;
+		boolean ghost=false, well=false;
 		int[] str = new int[LAST+1];
 		int[] scrolls = new int[LAST+1];
-		weapon.upgrades=armor.upgrades=scrolls;
 		for (int f=1; f<=last; f++) {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
 			str[f]=f==1 ? 10 : str[f-1];
 			scrolls[f]=scrolls[f-1];
 			for (String line : floors[f]) {
-				if (line.startsWith("R|")) continue;
-				String[] t = fields(line);
-				if (!accessible(t[3]) || t[6].equals("true")) continue;
-				if (t[1].endsWith(".ScrollOfUpgrade")) scrolls[f]+=Integer.parseInt(t[4]);
-				if (t[1].endsWith(".PotionOfStrength"))
-					str[f]+=Integer.parseInt(t[4]);
-			}
-		}
-		for (int f=1; f<=last; f++) for (String line : floors[f]) {
-			if (line.startsWith("R|")) {
-				if (f<=SEWERS && line.endsWith(".WaterOfHealth")) {
-					weapon.supply(5);
-					armor.supply(5);
+				if (line.startsWith("R|")) {
+					if (f<=SEWERS && line.endsWith(".WaterOfHealth")) well=true;
+					continue;
 				}
-				continue;
+				String[] t=fields(line);
+				if (!accessible(t[3]) || t[6].equals("true") || t[7].contains(".curses.")) continue;
+				if (t[1].endsWith(".ScrollOfUpgrade")) scrolls[f]+=Integer.parseInt(t[4]);
+				if (t[1].endsWith(".PotionOfStrength")) str[f]+=Integer.parseInt(t[4]);
+				if (t[3].equals("GHOST")) ghost=true;
+				if (t[3].equals("WANDMAKER")) makerCount++;
+				entries.add(t);
+				depths.add(f);
 			}
-			String[] t = fields(line);
-			if (!accessible(t[3]) || t[6].equals("true") || t[7].contains(".curses.")) continue;
-			boolean ghost=t[3].equals("GHOST"), protective=t[1].contains(".armor.");
-			if (!ghost || !protective) weapon.item(f,t,str,zh);
-			if (!ghost || protective) armor.item(f,t,str,zh);
 		}
-		weapon.bowResources(floors);
-		armor.bowResources(floors);
-		if (armor.gates()!=weapon.gates()) return armor.gates()>weapon.gates() ? armor : weapon;
-		if (armor.pass()!=weapon.pass()) return armor.pass() ? armor : weapon;
-		return armor.total()>weapon.total() ? armor : weapon;
+		HuntressScore best=null;
+		for (int g=0; g<(ghost?2:1); g++) {
+			for (int w=0; w<Math.max(1,makerCount); w++) {
+				HuntressScore candidate=new HuntressScore(mask);
+				candidate.upgrades=scrolls;
+				if (well) candidate.supply(5);
+				int option=0;
+				for (int i=0;i<entries.size();i++) {
+					String[] t=entries.get(i);
+					if (t[3].equals("GHOST") && t[1].contains(".armor.")!=(g==1)) continue;
+					if (t[3].equals("WANDMAKER") && option++!=w) continue;
+					candidate.item(depths.get(i),t,str,zh);
+				}
+				candidate.bowResources(floors);
+				candidate.finish(last,zh);
+				if (best==null || candidate.betterThan(best)) best=candidate;
+			}
+		}
+		return best;
+	}
+
+	private boolean betterThan(HuntressScore other) {
+		if (gates()!=other.gates()) return gates()>other.gates();
+		if (pass()!=other.pass()) return pass();
+		if (hasSupport()!=other.hasSupport()) return hasSupport();
+		return total()>other.total();
 	}
 
 	// Score access to a roll, never predict or perform one. Only count loose
@@ -142,10 +183,69 @@ final class HuntressScore {
 
 	private void supply(int n) { aid=Math.min(5,aid+n); }
 
-	private void record(int slot,int value,String why) {
-		if (value>quality[slot]) {
+	private void record(int slot,int value,int points,String why) {
+		if (value>quality[slot] || (value==quality[slot] && points>wornPoints[slot])) {
 			quality[slot]=value;
+			wornPoints[slot]=points;
+			worn[slot]=equipment.size();
 			gear[slot]=why;
+		}
+	}
+
+	private boolean kept(int id) {
+		return id==cavePick || id==targetPick || id==worn[0] || id==worn[1] || id==worn[2] || id==worn[3];
+	}
+
+	private void finish(int last,boolean zh) {
+		complete=last==LAST;
+		// Value the best early loadout, then only the increase over that loadout.
+		// Armor uses min+max base DR; melee uses two grade steps per tier.
+		for (int group=ARMOR; group<=MELEE; group++) {
+			early[group]=wornPoints[group];
+			int gain=quality[group+2]-quality[group];
+			if (gain>0) prison[group]=Math.min((wornPoints[group+2]+1)/2,gain*(group==ARMOR?2:3));
+		}
+		// Do not pay for another copy of the same support role every region.
+		for (int group=RING; group<=WAND; group++) {
+			if (early[group]>=prison[group]) prison[group]=0;
+			else early[group]=0;
+			if (late[group]<=Math.max(early[group],prison[group])) late[group]=0;
+			else early[group]=prison[group]=0;
+		}
+		if (last>=PRISON) depthPenalty=(ringBy8?0:5)+(wandBy8?0:5);
+		if (!complete) return;
+		diversity=ring && wand ? 8 : 0;
+		// Count real extras once, excluding the loadout and a possible donor
+		// of exactly the same class as a retained late-game item.
+		int extras=0;
+		for (int i=1;i<=equipment.size();i++) {
+			if (kept(i)) continue;
+			String cls=equipment.get(i-1);
+			if (reforge==0 && ((cavePick>0 && cls.equals(equipment.get(cavePick-1)))
+					|| (targetPick>0 && cls.equals(equipment.get(targetPick-1))))) {
+				reforge=2;
+			} else extras++;
+		}
+		surplus=Math.min(3,Math.max(0,extras-2));
+		// At most one pair bonus. A single wand cannot be both quest options.
+		if (acid && blast) combo=zh ? "酸蚀＋冲击波" : "Corrosion + Blast Wave";
+		else if (acid && regrowth) combo=zh ? "酸蚀＋再生" : "Corrosion + Regrowth";
+		else if (sharp && haste) combo=zh ? "神射＋极速" : "Sharpshooting + Haste";
+		else if (sharp && furor) combo=zh ? "神射＋狂怒" : "Sharpshooting + Furor";
+		else if (blast && haste) combo=zh ? "冲击波＋极速" : "Blast Wave + Haste";
+		else if (arcana) for (int id : enchanted) {
+			if (kept(id) && id!=targetPick) {
+				combo=zh ? "奥术＋附魔装备" : "Arcana + enchantment";
+				break;
+			}
+		}
+	}
+
+	private static boolean strongEffect(String effect) {
+		switch (effect.substring(effect.lastIndexOf('.')+1)) {
+			case "Blazing": case "Elastic": case "Eldritch": case "Grim": case "Projecting":
+			case "AntiMagic": case "Thorns": case "Swiftness": case "Repulsion": return true;
+			default: return false;
 		}
 	}
 
@@ -179,6 +279,8 @@ final class HuntressScore {
 			boolean armor=t[1].contains(".armor.");
 			if (armor && on(Challenges.NO_ARMOR)) return;
 			group=armor ? ARMOR : MELEE;
+			equipment.add(t[1]);
+			if (strongEffect(t[7])) enchanted.add(equipment.size());
 			if (tier==5 && !armor) investment=6+Math.min(6,plus*3);
 			points=(armor ? 8 : 5)+Math.min(3,plus)*(armor ? 5 : 4);
 		} else {
@@ -209,7 +311,33 @@ final class HuntressScore {
 		String why="F"+f+" "+(zh ? label : name)+(plus>0 ? " +"+plus : "");
 		if (t[3].equals("GHOST")) why+=zh ? " (幽灵)" : " (Ghost)";
 		if (t[3].equals("WANDMAKER")) why+=zh ? " (杖匠)" : " (Wandmaker)";
-		if (investment>target) { target=investment; targetWhy=why+"  +"+investment; }
+		if (investment>target) {
+			target=investment;
+			targetWhy=why+"  +"+investment;
+			targetPick=group==MELEE ? equipment.size() : 0;
+		}
+		if (group==RING || group==WAND) {
+			if (group==RING && (name.equals("RingOfSharpshooting") || name.equals("RingOfHaste")
+					|| name.equals("RingOfArcana") || name.equals("RingOfAccuracy") || name.equals("RingOfFuror"))) {
+				ring=true;
+				if (f<=PRISON) ringBy8=true;
+				sharp |= name.equals("RingOfSharpshooting");
+				haste |= name.equals("RingOfHaste");
+				arcana |= name.equals("RingOfArcana");
+				furor |= name.equals("RingOfFuror");
+			} else if (group==WAND) {
+				wand=true;
+				if (f<=PRISON) wandBy8=true;
+				acid |= name.equals("WandOfCorrosion");
+				blast |= name.equals("WandOfBlastWave");
+				regrowth |= name.equals("WandOfRegrowth");
+				if (t[3].equals("WANDMAKER")) wandChoice=why;
+			}
+			if (f>PRISON && (points+2)/3>late[group]) {
+				late[group]=(points+2)/3;
+				lateWhy[group]=why;
+			}
+		}
 		int usable=f;
 		if (tier>0) {
 			int req=8+2*tier-(int)(Math.sqrt(8*plus+1)-1)/2;
@@ -234,16 +362,18 @@ final class HuntressScore {
 				if (maxDR>=15) bonus=13;
 				else if (tier==4) bonus=6;
 			}
-			if (bonus>caveBonus) { caveBonus=bonus; caveWhy=plan; }
+			if (bonus>caveBonus) { caveBonus=bonus; caveWhy=plan; cavePick=equipment.size(); }
 		}
 		if (usable>PRISON) return;
 		if (usable>f) why+=zh ? " (F"+usable+"可用)" : " (use F"+usable+")";
-		if (tier>0 && plus>=1) {
+		if (tier>0) {
+			if (plus<1) return;
 			// +3 leather has 3–10 DR, +1 mail 1–9. A +3 T2 weapon
 			// is our conservative carry-over proxy for a +1 T3.
-			int value=2*tier+plus;
-			if (usable<=SEWERS) record(group,value,why);
-			if (tier>=3 || plus>=3) record(group+2,value,why);
+			int value=group==ARMOR ? tier*(2+plus)+plus : 2*tier+plus;
+			if (usable<=SEWERS) record(group,value,points-2*Math.max(0,usable-2),why);
+			if (tier>=3 || plus>=3) record(group+2,value,points,why);
+			return;
 		}
 		if (usable<=SEWERS) {
 			points-=Math.max(0,usable-2)*2;
