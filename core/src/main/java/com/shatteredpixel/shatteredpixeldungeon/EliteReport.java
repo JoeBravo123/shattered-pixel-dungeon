@@ -51,6 +51,7 @@ public final class EliteReport {
 		b.put("seed",Dungeon.seed);
 		b.put("hero",Dungeon.hero.heroClass.name());
 		b.put("text",text);
+		b.put("well_plan",true);
 		b.put("ghost",score.ghostHint());
 		b.put("pair",score.ghostKey());
 		return b;
@@ -79,16 +80,9 @@ public final class EliteReport {
 			}
 			// Older builds stored floor entries but no proof that search was used.
 			// Label a qualifying reconstruction explicitly and never change selectedClass.
-			String[][] floors=new String[HuntressScore.LAST+1][];
-			for (int d=1;d<=HuntressScore.LAST;d++) {
-				Bundle f=InitialSeedPreview.floor(d,0);
-				if (f==null || !f.contains("entries")) return false;
-				floors[d]=f.getStringArray("entries");
-			}
 			boolean zh=tr("中","en").equals("中");
-			HuntressScore score=HuntressScore.through(floors,Dungeon.challenges,zh,HuntressScore.LAST,
-					EliteProfile.valueOf(Dungeon.hero.heroClass.name()));
-			if (!score.pass()) return false;
+			HuntressScore score=forecast(zh);
+			if (score==null || !score.pass()) return false;
 			report=snapshot(score,Dungeon.hero.heroClass.title()+tr(" · 按开局缓存重算，楼层为预测。\n",
 					" · Reconstructed from the initial forecast.\n")+score.explain(zh));
 			return true;
@@ -97,8 +91,37 @@ public final class EliteReport {
 		}
 	}
 
+	private static HuntressScore forecast(boolean zh) {
+		String[][] floors=new String[HuntressScore.LAST+1][];
+		for (int d=1;d<=HuntressScore.LAST;d++) {
+			Bundle f=InitialSeedPreview.floor(d,0);
+			if (f==null || !f.contains("entries")) return null;
+			floors[d]=f.getStringArray("entries");
+		}
+		return HuntressScore.through(floors,Dungeon.challenges,zh,HuntressScore.LAST,
+				EliteProfile.valueOf(Dungeon.hero.heroClass.name()));
+	}
+
 	public static String text() {
-		return available() ? report.getString("text") : tr("本局报告不可用。","Report unavailable for this run.");
+		if (!available()) return tr("本局报告不可用。","Report unavailable for this run.");
+		String original=report.getString("text");
+		if (report.getBoolean("well_plan")) return original;
+		// Display-only refresh for existing runs. Preserve the accepted snapshot,
+		// attempt number and Ghost decision; never regenerate a missing forecast.
+		try {
+			boolean zh=tr("中","en").equals("中");
+			HuntressScore score=forecast(zh);
+			if (score!=null && score.pass() && score.hasHealthWell()
+					&& score.ghostKey().equals(report.getString("pair"))
+					&& score.ghostHint().equals(report.getString("ghost"))) {
+				return original.substring(0,original.indexOf('\n')+1)
+						+tr("按开局缓存重算，已用的泉水请忽略。\n",
+							"Updated from the initial forecast. Ignore spent wells.\n")+score.explain(zh);
+			}
+		} catch (RuntimeException ignored) {
+			// Old, incomplete or incompatible data must not hide the original report.
+		}
+		return original;
 	}
 
 	public static String ghostAdvice(String weapon,int weaponLevel,String enchant,String armor,int armorLevel,String glyph) {

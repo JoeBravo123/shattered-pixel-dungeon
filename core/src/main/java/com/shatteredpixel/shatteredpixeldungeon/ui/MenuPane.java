@@ -158,7 +158,7 @@ public class MenuPane extends Component {
 		add(mapShortcut);
 		seedShortcut = new PreviewShortcut(Icons.SEED, true);
 		add(seedShortcut);
-		reportShortcut=new PreviewShortcut(Icons.RANKINGS,false) {
+		reportShortcut=new PreviewShortcut(Icons.STATS,false) {
 			@Override protected String hoverText(){ return Enhancements.tr("六挑搜寻报告","Elite run report"); }
 			@Override protected void onClick(){ GameScene.show(new WndEliteReport()); }
 		};
@@ -255,7 +255,8 @@ public class MenuPane extends Component {
 		PreviewShortcut(Icons symbol, boolean seed) {
 			super(Icons.get(symbol));
 			this.seed = seed;
-			float scale = Math.min(1f, 12f / Math.max(icon.width(), icon.height()));
+			float size = symbol == Icons.STATS ? 9f : 12f;
+			float scale = Math.min(1f, size / Math.max(icon.width(), icon.height()));
 			icon.scale.set(scale);
 			icon.alpha(OPACITY);
 		}

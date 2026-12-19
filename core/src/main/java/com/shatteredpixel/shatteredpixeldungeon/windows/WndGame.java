@@ -70,7 +70,7 @@ public class WndGame extends Window {
 					GameScene.show(new WndEliteReport());
 				}
 			});
-			curBtn.icon(Icons.RANKINGS.get());
+			curBtn.icon(Icons.STATS.get());
 		}
 
 		// Challenges window

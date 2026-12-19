@@ -560,6 +560,55 @@ public class Trial {
   int cursedScore=HuntressScore.evaluate(f,441,true).total();
   f[16]=new String[]{plusPlate+"items.armor.curses.Bulk"};
   check("plate effects differ",HuntressScore.evaluate(f,441,true).total()>cursedScore);
+  String healthWell="R|levels.rooms.special.MagicWellRoom|1|2|actors.blobs.WaterOfHealth";
+  String hiddenWell=healthWell.replace("special.Magic","secret.Secret");
+  String otherWell=healthWell.replace("Health","Awareness");
+  String entropy=item("armor.LeatherArmor",2).replace("false","true")+"items.armor.curses.AntiEntropy";
+  String lightning=item("wands.WandOfLightning",1).replace("false","true");
+  f=floors(lightning);f[2]=new String[]{pos,entropy,healthWell,rc};
+  HuntressScore sample=HuntressScore.evaluate(f,441,true);
+  String tip=sample.explain(true);
+  check("F2 drink for anti-entropy, keep scroll for lightning",tip.contains("F2 生命之泉")&&tip.contains("反熵·F2饮泉")
+    &&tip.contains("F2 祛邪卷 → F1 雷霆 +1")&&!tip.contains("待祛邪"));
+  check("same floor scroll cannot be spent twice",tip.indexOf("祛邪卷 →")==tip.lastIndexOf("祛邪卷 →"));
+  check("drink cleanses all worn slots",score(pos,annoying,bulk,boundRing,healthWell).early()==score(pos,shortsword,leather,ring,healthWell).early());
+  check("single drink never targets a wand",score(boundWand,healthWell).explain(true).contains("失控·待祛邪")
+    &&score(boundWand,healthWell).early()==score(boundWand).early()+5);
+  check("hidden well counts",score(pos,hiddenWell,hunger).early()==score(pos,healthWell,leather).early());
+  check("unknown or awareness well excluded",score(pos,hunger,otherWell,healthWell.substring(0,healthWell.lastIndexOf('|'))).early()==score(pos,hunger).early());
+  check("no slot for second armor",!score(pos,healthWell,healthWell,hunger,entropy).explain(true).contains("代谢")
+    &&score(pos,healthWell,healthWell,hunger,entropy).explain(true).contains("反熵"));
+  String twoWells=score(pos,healthWell,hiddenWell.replace("|1|2|","|5|7|"),hunger,entropy).explain(true);
+  check("distinct wells allow armor swap",twoWells.contains("代谢")&&twoWells.contains("反熵"));
+  check("well cannot give a missing weapon",score(pos,healthWell,entropy,annoying.replace("HEAP","FOR_SALE")).gates()==0);
+  String ring2=item("rings.RingOfHaste",1).replace("false","true");
+  String ring3=item("rings.RingOfArcana",1).replace("false","true");
+  String multi=score(boundRing,ring2,ring3,healthWell).explain(true);
+  check("two rings max with misc slot",multi.contains("双戒")&&multi.contains("咒戒·待祛邪")&&multi.indexOf("咒戒·待祛邪")==multi.lastIndexOf("咒戒·待祛邪"));
+  f=floors(healthWell);f[2]=new String[]{pos,entropy};
+  check("no backtracking assumed",HuntressScore.evaluate(f,441,true).explain(true).contains("反熵·待祛邪"));
+  f=floors(pos,entropy,rc);f[8]=new String[]{healthWell};
+  check("late well cannot displace timely armor scroll",HuntressScore.evaluate(f,441,true).explain(true).contains("F1 祛邪卷 → F1 皮甲"));
+  f=floors(pos,entropy);f[4]=new String[]{healthWell};
+  check("late well gives no early credit",HuntressScore.evaluate(f,441,true).early()==score(pos,entropy).early());
+  f=floors(strong);f[16]=new String[]{plusPlate+"items.armor.curses.Multiplicity",hiddenWell};
+  check("late plate can be cleansed",HuntressScore.evaluate(f,441,true).explain(true).contains("分身·F16饮泉"));
+  f[16]=new String[]{item("armor.PlateArmor",0)+"items.armor.curses.Bulk",healthWell};
+  check("drink cannot create +1",!HuntressScore.evaluate(f,441,true).hasPlate());
+  f=floors(good);f[2]=new String[]{entropy,healthWell,rc};
+  InitialSeedPreview.legacy=f;
+  Bundle prev=archive.getBundle(EliteReport.KEY);
+  prev.remove("well_plan");
+  prev.put("text","女猎手 · 第 37 局入选。\\n旧分配");
+  EliteReport.load(2,archive);
+  check("incomplete cache keeps original report",EliteReport.text().contains("旧分配"));
+  InitialSeedPreview.missing=0;
+  EliteReport.load(2,archive);
+  check("old report keeps attempt when refreshed",EliteReport.text().contains("第 37 局")&&EliteReport.text().contains("F2 生命之泉")
+    &&!EliteReport.text().contains("旧分配"));
+  check("display refresh leaves accepted snapshot intact",prev.getString("text").contains("旧分配"));
+  prev.put("pair","different pair");
+  check("do not swap old ghost advice",EliteReport.text().contains("旧分配"));
   System.out.println(count+" checks passed");
  }
 }

@@ -31,6 +31,13 @@ final class HuntressScore {
 	private final ArrayList<Integer> scrollFloors=new ArrayList<>();
 	private final ArrayList<Integer> bound=new ArrayList<>();
 	private final ArrayList<String> cleanses=new ArrayList<>();
+	private ArrayList<Integer> wells;
+	private String[] wornAtWell;
+	private int drinkTargets;
+	private boolean[] ringAtWell;
+	private boolean needsMisc;
+
+	boolean hasHealthWell() { return !wells.isEmpty(); }
 	// Indices in equipment are one-based; zero means the slot is empty.
 	private final ArrayList<String> equipment = new ArrayList<>();
 	private final int[] worn = new int[4], wornPoints = new int[4];
@@ -79,6 +86,15 @@ final class HuntressScore {
 		StringBuilder s = new StringBuilder();
 		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(TOTAL_MIN);
 		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
+		if (hasHealthWell()) {
+			s.append(zh ? "\n_饮泉回血，恢复饱食度_" : "\n_Health wells · drink for health and satiety_");
+			for (int i=0;i<wells.size();i++) {
+				s.append("\nF").append(wells.get(i)).append(zh ? " 生命之泉" : " health well");
+				if (wornAtWell[i]!=null) s.append(zh ? " · 先穿戴再饮用解咒\n" : " · Equip before drinking to cleanse\n").append(wornAtWell[i]);
+				else s.append(zh ? " · 受伤或饥饿时饮用" : " · Drink when hurt or hungry");
+			}
+			if (needsMisc) s.append(zh ? "\n双戒需空出杂物栏。" : "\nTwo rings require the misc slot.");
+		}
 		if (!cleanses.isEmpty()) {
 			s.append(zh ? "\n_祛邪卷分配_" : "\n_Cleanse plan_");
 			for (String choice:cleanses) s.append("\n").append(choice);
@@ -117,7 +133,7 @@ final class HuntressScore {
 		if (surplus>0) s.append(zh ? "\n冗余装备 -" : "\nSurplus -").append(surplus);
 		if (targetWhy!=null) s.append(zh ? "\n留卷 " : "\nInvest ").append(targetWhy);
 		if (bowWhy!=null) s.append("\n").append(bowWhy);
-		if (!stashed.isEmpty()) s.append(zh ? "\n咒戒、咒杖先留包，祛邪后再用。" : "\nKeep cursed rings and wands in the bag until cleansed.");
+		if (!stashed.isEmpty()) s.append(zh ? "\n待祛邪的戒指、法杖先留包。" : "\nKeep pending rings and wands in the bag.");
 		if (!bound.isEmpty()) for (int id:bound) if (kept(id)) {
 			s.append(zh ? "\n穿戴诅咒装备后可能无法换装。" : "\nCursed gear can prevent swaps.");
 			break;
@@ -140,7 +156,8 @@ final class HuntressScore {
 		ArrayList<String[]> entries = new ArrayList<>();
 		ArrayList<Integer> depths = new ArrayList<>();
 		int makerCount=0;
-		boolean ghost=false, well=false;
+		boolean ghost=false;
+		ArrayList<Integer> wells=new ArrayList<>();
 		String[] ghostItems=new String[2];
 		int[] rewardQuality=new int[2];
 		int[] str = new int[LAST+1];
@@ -150,9 +167,15 @@ final class HuntressScore {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
 			str[f]=f==1 ? 10 : str[f-1];
 			scrolls[f]=scrolls[f-1];
-			for (String line : floors[f]) {
+			for (int row=0;row<floors[f].length;row++) {
+				String line=floors[f][row];
 				if (line.startsWith("R|")) {
-					if (f<=SEWERS && line.endsWith(".WaterOfHealth")) well=true;
+					if (line.endsWith(".WaterOfHealth") && (line.contains(".MagicWellRoom|") || line.contains(".SecretWellRoom|"))) {
+						// A room can only be drunk once, even if a snapshot repeats its entry.
+						boolean duplicate=false;
+						for (int j=0;j<row;j++) if (line.equals(floors[f][j])) { duplicate=true; break; }
+						if (!duplicate) wells.add(f);
+					}
 					continue;
 				}
 				String[] t=fields(line);
@@ -188,7 +211,7 @@ final class HuntressScore {
 		}
 		for (int g=0; g<(ghost?2:1); g++) {
 			for (int w=0; w<Math.max(1,makerCount); w++) {
-				Route route=new Route(mask,profile,zh,last,well,rewardQuality,scrolls,str);
+				Route route=new Route(mask,profile,zh,last,wells,rewardQuality,scrolls,str);
 				int option=0;
 				for (int i=0;i<entries.size();i++) {
 					String[] t=entries.get(i);
@@ -222,13 +245,14 @@ final class HuntressScore {
 	private static final class Route {
 		final int mask,last;
 		final EliteProfile profile;
-		final boolean zh,well;
+		final boolean zh;
+		final ArrayList<Integer> wells;
 		final int[] rewardQuality,upgrades,str;
 		final ArrayList<String[]> items=new ArrayList<>();
 		final ArrayList<Integer> depths=new ArrayList<>(), cursed=new ArrayList<>();
 		int[] plan;
-		Route(int mask,EliteProfile profile,boolean zh,int last,boolean well,int[] rewards,int[] upgrades,int[] str) {
-			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.well=well;
+		Route(int mask,EliteProfile profile,boolean zh,int last,ArrayList<Integer> wells,int[] rewards,int[] upgrades,int[] str) {
+			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.wells=wells;
 			this.rewardQuality=rewards; this.upgrades=upgrades; this.str=str;
 		}
 		void add(int depth,String[] t) {
@@ -241,7 +265,9 @@ final class HuntressScore {
 			candidate.detailed=last==LAST;
 			candidate.rewardQuality=rewardQuality;
 			candidate.upgrades=upgrades;
-			if (well) candidate.supply(5);
+			candidate.wells=wells;
+			candidate.wornAtWell=new String[wells.size()];
+			if (!wells.isEmpty() && wells.get(0)<=SEWERS) candidate.supply(5);
 			for (int i=0;i<items.size();i++) candidate.item(depths.get(i),items.get(i),str,zh,plan[i]);
 			if (profile==EliteProfile.HUNTRESS && last==LAST) candidate.bowResources(floors,last,zh);
 			candidate.finish(last,zh,str);
@@ -249,9 +275,34 @@ final class HuntressScore {
 		}
 		HuntressScore rate(String[][] floors,int[] purify) {
 			plan=new int[items.size()];
-			HuntressScore best=evaluate(floors);
 			// Earlier cutoffs only check the presence of gear, not score.
-			if (last!=LAST || cursed.isEmpty()) return best;
+			if (last!=LAST || cursed.isEmpty()) return evaluate(floors);
+			HuntressScore best=withScrolls(floors,purify);
+			// Negative entries reserve a particular drink, positive ones a scroll floor.
+			// Reassign scrolls after each trial so a drink can free one for a wand.
+			for (int w=0;w<wells.size();w++) {
+				for (int slot=0;slot<4;slot++) {
+					int chosen=-1;
+					for (int i:cursed) {
+						if (plan[i]!=0 || depths.get(i)>wells.get(w)) continue;
+						String type=items.get(i)[1];
+						if (!type.contains(slot==0 ? ".armor." : slot==1 ? ".weapon.melee." : ".rings.")) continue;
+						plan[i]=-1-w;
+						HuntressScore trial=withScrolls(floors,purify);
+						plan[i]=0;
+						if (trial.betterThan(best) || (!best.betterThan(trial) && trial.drinkTargets>best.drinkTargets)) {
+							chosen=i; best=trial;
+						}
+					}
+					if (chosen>=0) plan[chosen]=-1-w;
+					else if (slot==2) break;
+				}
+			}
+			return best;
+		}
+
+		private HuntressScore withScrolls(String[][] floors,int[] purify) {
+			HuntressScore best=evaluate(floors);
 			for (int f=1;f<=LAST;f++) {
 				for (int n=0;n<purify[f];n++) {
 					int chosen=-1;
@@ -268,6 +319,7 @@ final class HuntressScore {
 					plan[chosen]=f;
 				}
 			}
+			for (int i:cursed) if (plan[i]>0) plan[i]=0;
 			return best;
 		}
 	}
@@ -513,7 +565,8 @@ final class HuntressScore {
 		return group==ARMOR ? tier*(2+plus)+plus : 2*tier+plus;
 	}
 
-	private void item(int f, String[] t, int[] str, boolean zh,int cleanse) {
+	private void item(int f, String[] t, int[] str, boolean zh,int source) {
+		int cleanse=source<0 ? wells.get(-1-source) : source;
 		String name=t[1].substring(t[1].lastIndexOf('.')+1);
 		int plus=Integer.parseInt(t[5]);
 		if (plus<0) return;
@@ -586,14 +639,24 @@ final class HuntressScore {
 		String why="F"+f+" "+display+(plus>0 ? " +"+plus : "");
 		if (cursed) {
 			String curse=CurseRating.label(t,zh);
-			if (cleanse>0) {
+			if (source<0) {
+				int w=-1-source;
+				String piece=why+" · "+curse;
+				if (group==RING) {
+					if (ringAtWell==null) ringAtWell=new boolean[wells.size()];
+					needsMisc |= ringAtWell[w];
+					ringAtWell[w]=true;
+				}
+				wornAtWell[w]=wornAtWell[w]==null ? piece : wornAtWell[w]+(zh ? "、" : ", ")+piece;
+				drinkTargets++;
+			} else if (cleanse>0) {
 				String line="F"+cleanse+(zh ? " 祛邪卷 → " : " scroll → ")+why+" · "+curse;
 				int at=0;
 				while (at<cleanses.size() && scrollFloors.get(at)<=cleanse) at++;
 				scrollFloors.add(at,cleanse);
 				cleanses.add(at,line);
 			}
-			why+=" ["+curse+(cleanse>0 ? "·F"+Math.max(f,cleanse)+(zh ? "解除" : " clean")
+			why+=" ["+curse+(cleanse>0 ? "·F"+Math.max(f,cleanse)+(source<0 ? (zh ? "饮泉" : " drink") : (zh ? "解除" : " clean"))
 					: (zh ? "·待祛邪" : "·pending cleanse"))+"]";
 			if (tier>0) investment=CurseRating.scale(investment,CurseRating.percent(raw,f,cleanse,LAST));
 		}
