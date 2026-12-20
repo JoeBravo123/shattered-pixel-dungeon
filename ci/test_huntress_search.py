@@ -641,6 +641,12 @@ public class Trial {
     &&reproduction.contains("13层内优选戒指＋法杖 +8")&&reproduction.contains("8层内缺优选法杖 -5"));
   f[6]=new String[]{shopRC};
   check("bank shop scroll for late frost even on score tie",HuntressScore.evaluate(f,441,true).explain(true).contains("F6 购买祛邪卷 → F13 冰霜"));
+  f[4][0]=f[4][0].replace("GOLDEN_MIMIC","MIMIC");
+  f[8][0]=f[8][0].replace("NORMAL_MIMIC","MIMIC");
+  String legacyLoot=HuntressScore.evaluate(f,441,true).explain(true);
+  check("legacy mimic entries preserve early ring coverage without guessing subtype",
+    legacyLoot.contains("宝箱怪·旧记录")&&legacyLoot.contains("8层内缺优选法杖 -5")
+    &&!legacyLoot.contains("黄金宝箱怪")&&!legacyLoot.contains("普通宝箱怪"));
   System.out.println(count+" checks passed");
  }
 }
