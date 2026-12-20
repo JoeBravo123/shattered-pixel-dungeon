@@ -119,6 +119,16 @@ public final class Enhancements {
 		return original + "\n\n" + extra;
 	}
 
+	// Relative to the hero at the instant the champion enters view.
+	public static String bearing(int from, int to, int width) {
+		int x=to%width-from%width, y=to/width-from/width;
+		String h=x<0 ? "左" : x>0 ? "右" : "";
+		String v=y<0 ? "上" : y>0 ? "下" : "";
+		String ns=y<0 ? "N" : y>0 ? "S" : "";
+		String ew=x<0 ? "W" : x>0 ? "E" : "";
+		return tr(h+v,ns+ew);
+	}
+
 	public static String mobInfo(Mob mob) {
 		String original = mob.info();
 		if (mob instanceof Mimic && active(Feature.LOOT)) {

@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
+import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -1744,7 +1745,9 @@ public class Hero extends Char {
 					newMob = true;
 					if (!Dungeon.daily && !Dungeon.dailyReplay && !InitialSeedPreview.simulating()) {
 						for (ChampionEnemy champion : m.buffs(ChampionEnemy.class)) {
-							GLog.w("%s · %s！", champion.name(), m.name());
+							GLog.newLine();
+							GLog.w("%s · %s · %s", Enhancements.bearing(pos,m.pos,Dungeon.level.width()),
+									champion.name(), m.name());
 						}
 					}
 				}
