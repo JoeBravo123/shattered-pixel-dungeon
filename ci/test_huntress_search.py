@@ -11,7 +11,7 @@ with TemporaryDirectory() as td:
     root=Path(td)
     def java(name,code,p=pkg):
         (root/(name+'.java')).write_text('package '+p+';\n'+code,encoding='utf8')
-    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls','EliteReport','CurseRating'):
+    for file in ('HuntressSearch','HuntressScore','Challenges','EliteProfile','BowRolls','EliteReport','CurseRating','LootSource'):
         (root/(file+'.java')).write_bytes((src/(file+'.java')).read_bytes())
     java('Actor','public class Actor {public static void clear(){}}',pkg+'.actors')
     java('HeroClass','public enum HeroClass {WARRIOR,MAGE,ROGUE,HUNTRESS,DUELIST,CLERIC; public String title(){return name();} public boolean isUnlocked(){return true;}}',pkg+'.actors.hero')
@@ -184,8 +184,8 @@ public class Trial {
   check("unusable leather",score(item("armor.LeatherArmor",1)).early()==0);
   check("strength timing",score(pos,item("armor.LeatherArmor",1)).early()==13);
   check("future support counts",score(ring.replace("false","true"),wand+".curses.Foo").total()>50);
-  check("no risky sources",score(ring.replace("HEAP","FOR_SALE"),wand.replace("HEAP","MIMIC"),
-    ring.replace("HEAP","REMAINS"),ring.replace("HEAP","CRYSTAL_CHEST")).total()==0);
+  check("exclude remains and statues",score(ring.replace("HEAP","REMAINS"),wand.replace("HEAP","STATUE")).total()==0);
+  check("shop stock and mimic rewards count",score(ring.replace("HEAP","FOR_SALE"),wand.replace("HEAP","MIMIC")).strongPair());
   check("one ghost choice",score(pos,item("armor.LeatherArmor",1).replace("HEAP","GHOST"),
     item("weapon.melee.Spear",1).replace("HEAP","GHOST")).early()==13);
   check("one wand choice",score(wand.replace("HEAP","WANDMAKER"),item("wands.WandOfFrost",0).replace("HEAP","WANDMAKER")).early()==20);
@@ -206,7 +206,7 @@ public class Trial {
   check("two opportunities",score(lab,energy,energy,scroll,scroll).early()==6);
   check("early stone",score(stone).early()==3);
   check("capped",score(lab,energy,energy,scroll,scroll,stone).early()==6);
-  check("non-guaranteed stone",score(stone.replace("HEAP","FOR_SALE")).early()==0);
+  check("purchasable stone",score(stone.replace("HEAP","FOR_SALE")).early()==score(stone).early());
   f=floors(scroll,energy); f[4]=new String[]{lab};
   check("F4 lab too late for opening",HuntressScore.evaluate(f,441,true).early()==0);
   f=floors(scroll,energy); f[5]=new String[]{lab};
@@ -337,7 +337,7 @@ public class Trial {
   check("late ring qualifies for diversity",HuntressScore.evaluate(demo,441,true).explain(true).contains("戒指＋法杖 +8"));
   demo[8]=new String[]{pos,scroll,maker,ring};
   demo[13]=new String[]{pos,scroll,item("armor.PlateArmor",1)};
-  check("both F8 roles",!HuntressScore.evaluate(demo,441,true).explain(true).contains("8层缺"));
+  check("both F8 roles",!HuntressScore.evaluate(demo,441,true).explain(true).contains("8层内缺"));
   String acid=item("wands.WandOfCorrosion",0),regen=item("wands.WandOfRegrowth",0);
   String haste=item("rings.RingOfHaste",0),furor=item("rings.RingOfFuror",0),arcana=item("rings.RingOfArcana",0);
   check("wandmaker cannot pair with itself",score(maker,acid.replace("HEAP","WANDMAKER")).total()==score(maker).total());
@@ -349,7 +349,7 @@ public class Trial {
   check("sharp furor",score(ring,furor).total()==score(ring).total()+5);
   check("single combo cap",score(ring,haste,furor).total()==score(ring,furor).total());
   check("retain later synergy",score(ring,haste.replace("false","true")).total()==score(ring,haste).total());
-  check("no shop pair",score(ring,haste.replace("HEAP","FOR_SALE")).total()==score(ring).total());
+  check("shop pair",score(ring,haste.replace("HEAP","FOR_SALE")).total()==score(ring,haste).total());
   check("arcana proven enchant",score(pos,arcana,shortsword+"items.weapon.enchantments.Elastic").total()==score(pos,arcana,shortsword).total()+5);
   check("arcana no hypothetical roll",score(arcana,stone).total()==score(arcana).total()+3);
   check("no arcana from discarded item",score(pos,arcana,shortsword,item("weapon.melee.Dirk",0)+"items.weapon.enchantments.Grim").total()==score(pos,arcana,shortsword).total());
@@ -375,7 +375,7 @@ public class Trial {
   check("F16 inclusive",HuntressScore.evaluate(f,441,true).pass());
   f[16]=new String[]{item("armor.PlateArmor",0),item("armor.ScaleArmor",5)};
   check("no manufactured plate",!HuntressScore.evaluate(f,441,true).pass());
-  for(String wrong:new String[]{"MIMIC","FOR_SALE","REMAINS","CRYSTAL_CHEST","STATUE","FIRE"}){
+  for(String wrong:new String[]{"REMAINS","STATUE","FIRE"}){
    f[16]=new String[]{plusPlate.replace("HEAP",wrong)};
    check("no risky plate "+wrong,!HuntressScore.evaluate(f,441,true).pass());
   }
@@ -544,7 +544,7 @@ public class Trial {
   check("cleanse at pickup",score(pos,annoying,rc).early()==score(pos,shortsword).early());
   check("no double spend",score(pos,annoying,bulk,rc).early()==score(pos,shortsword,bulk).early());
   check("stacked scrolls",score(pos,annoying,bulk,rc.replace("|1|0|","|2|0|")).early()==score(pos,shortsword,leather).early());
-  check("shop scroll ignored",score(pos,annoying,rc.replace("HEAP","FOR_SALE")).early()==score(pos,annoying).early());
+  check("shop scroll purchasable",score(pos,annoying,rc.replace("HEAP","FOR_SALE")).early()==score(pos,shortsword).early());
   check("untreated plus zero never qualifies",score(pos,annoying,item("armor.LeatherArmor",0)+"items.armor.curses.Bulk",rc).gates()==0);
   f=floors(pos,annoying,leather,ring,wand);
   f[4]=new String[]{rc};
@@ -580,7 +580,7 @@ public class Trial {
     &&score(pos,healthWell,healthWell,hunger,entropy).explain(true).contains("反熵"));
   String twoWells=score(pos,healthWell,hiddenWell.replace("|1|2|","|5|7|"),hunger,entropy).explain(true);
   check("distinct wells allow armor swap",twoWells.contains("代谢")&&twoWells.contains("反熵"));
-  check("well cannot give a missing weapon",score(pos,healthWell,entropy,annoying.replace("HEAP","FOR_SALE")).gates()==0);
+  check("well cannot give a missing weapon",score(pos,healthWell,entropy,annoying.replace("HEAP","STATUE")).gates()==0);
   String ring2=item("rings.RingOfHaste",1).replace("false","true");
   String ring3=item("rings.RingOfArcana",1).replace("false","true");
   String multi=score(boundRing,ring2,ring3,healthWell).explain(true);
@@ -598,7 +598,7 @@ public class Trial {
   f=floors(good);f[2]=new String[]{entropy,healthWell,rc};
   InitialSeedPreview.legacy=f;
   Bundle prev=archive.getBundle(EliteReport.KEY);
-  prev.remove("well_plan");
+  prev.remove("loot_plan");
   prev.put("text","女猎手 · 第 37 局入选。\\n旧分配");
   EliteReport.load(2,archive);
   check("incomplete cache keeps original report",EliteReport.text().contains("旧分配"));
@@ -609,6 +609,38 @@ public class Trial {
   check("display refresh leaves accepted snapshot intact",prev.getString("text").contains("旧分配"));
   prev.put("pair","different pair");
   check("do not swap old ghost advice",EliteReport.text().contains("旧分配"));
+  String boxRing=ring.replace("HEAP","CRYSTAL_CHEST"),boxWand=wand.replace("HEAP","CRYSTAL_CHEST");
+  check("true chests share key",!score(boxRing,boxWand).strongPair()&&score(boxRing,boxWand).explain(true).contains("二选一"));
+  check("chest pick considers other equipment",score(boxWand,boxRing,acid).strongPair()&&score(boxRing,boxWand,haste).strongPair());
+  check("chest order independent score",score(boxWand,boxRing,acid).total()==score(boxRing,boxWand,acid).total());
+  f=floors(boxWand,boxRing);f[7]=new String[]{boxRing,boxWand};
+  check("separate vaults grant separate keys",HuntressScore.evaluate(f,441,true).strongPair());
+  f=floors(boxRing,boxWand);f[6]=new String[]{maker,regen.replace("HEAP","WANDMAKER")};
+  check("choose across wandmaker and vault",HuntressScore.evaluate(f,441,true).strongPair());
+  for(String src:new String[]{"MIMIC","NORMAL_MIMIC","GOLDEN_MIMIC","CRYSTAL_MIMIC","EBONY_MIMIC","FOR_SALE"}){
+   check(src+" source independent of key",score(boxWand,ring.replace("HEAP",src)).strongPair());
+   check(src+" has readable label",score(ring.replace("HEAP",src)).explain(true).contains(LootSource.label(src,true))&&!LootSource.label(src,true).isEmpty());
+   f=floors(strong);f[16]=new String[]{plusPlate.replace("HEAP",src)};
+   check(src+" plate counts",HuntressScore.evaluate(f,441,true).pass());
+  }
+  String shopRC=rc.replace("HEAP","FOR_SALE");
+  f=floors(pos,annoying,hunger);f[6]=new String[]{shopRC};
+  check("no borrowing from shop before floor 6",HuntressScore.evaluate(f,441,true).early()==score(pos,annoying,hunger).early());
+  f=floors(pos,annoying,hunger,shopRC);
+  String receipt=HuntressScore.evaluate(f,441,true).explain(true);
+  check("shop limited to real stock",receipt.contains("购买祛邪卷")&&receipt.indexOf("购买祛邪卷")==receipt.lastIndexOf("购买祛邪卷"));
+  check("prefer free scroll at same depth",!score(pos,annoying,shopRC,rc).explain(true).contains("购买祛邪卷"));
+  check("well saves purchase",!score(pos,annoying,shopRC,healthWell).explain(true).contains("购买祛邪卷"));
+  f=floors();
+  f[4]=new String[]{item("rings.RingOfAccuracy",2).replace("HEAP","GOLDEN_MIMIC")};
+  f[8]=new String[]{item("rings.RingOfArcana",1).replace("HEAP","NORMAL_MIMIC"),
+   item("wands.WandOfMagicMissile",1).replace("HEAP","WANDMAKER"),item("wands.WandOfTransfusion",1).replace("HEAP","WANDMAKER")};
+  f[13]=new String[]{haste,item("wands.WandOfFrost",0).replace("false","true")};
+  String reproduction=HuntressScore.evaluate(f,441,true).explain(true);
+  check("F4 and F8 mimics cover early ring",reproduction.contains("F4 精准 +2")&&reproduction.contains("F8 奥术 +1")
+    &&reproduction.contains("13层内优选戒指＋法杖 +8")&&reproduction.contains("8层内缺优选法杖 -5"));
+  f[6]=new String[]{shopRC};
+  check("bank shop scroll for late frost even on score tie",HuntressScore.evaluate(f,441,true).explain(true).contains("F6 购买祛邪卷 → F13 冰霜"));
   System.out.println(count+" checks passed");
  }
 }

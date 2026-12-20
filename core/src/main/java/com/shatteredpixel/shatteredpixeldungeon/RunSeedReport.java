@@ -22,6 +22,9 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalMimic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldenMimic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue;
@@ -52,6 +55,12 @@ import java.util.Locale;
 public final class RunSeedReport {
 	private RunSeedReport() {}
 	private static final String PREFIX="com.shatteredpixel.shatteredpixeldungeon.";
+	static String mimicSource(Mimic mob) {
+		if (mob instanceof CrystalMimic) return "CRYSTAL_MIMIC";
+		if (mob instanceof GoldenMimic) return "GOLDEN_MIMIC";
+		if (mob instanceof EbonyMimic) return "EBONY_MIMIC";
+		return "NORMAL_MIMIC";
+	}
 	public static String[] capture(Level level) {
 		ArrayList<String> lines=new ArrayList<>();
 		for(Heap heap:level.heaps.valueList()) {
@@ -62,7 +71,7 @@ public final class RunSeedReport {
 				append(lines,((VaultMirror)mob).reward,mob.pos,"VAULT_MIRROR");
 			} else if(mob instanceof Mimic) {
 				Mimic mimic=(Mimic)mob;
-				if(mimic.items!=null) for(Item item:mimic.items) append(lines,item,mob.pos,"MIMIC");
+				if(mimic.items!=null) for(Item item:mimic.items) append(lines,item,mob.pos,mimicSource(mimic));
 			} else if(mob instanceof Statue) {
 				append(lines,((Statue)mob).weapon(),mob.pos,"STATUE");
 				if(mob instanceof ArmoredStatue) append(lines,((ArmoredStatue)mob).armor(),mob.pos,"STATUE");
@@ -388,6 +397,14 @@ public final class RunSeedReport {
 				else other.add(line);
 			}
 		}
+		int crystalChests=0;
+		boolean crystalMimic=false;
+		for (String line:entries) {
+			if (line.contains("|CRYSTAL_CHEST|")) crystalChests++;
+			if (line.contains("|CRYSTAL_MIMIC|")) crystalMimic=true;
+		}
+		if (crystalChests>1) out.append(Enhancements.tr("\n水晶宝箱共用一把钥匙，只能选一个。","\nCrystal chests share one key. Choose one."));
+		if (crystalMimic) out.append(Enhancements.tr("\n水晶宝箱怪不耗钥匙，可另开真箱。","\nCrystal mimics need no key. Open the real chest separately."));
 		section(out,Enhancements.tr("装备","Equipment"),equipment);
 		section(out,Enhancements.tr("消耗品","Consumables"),consumables);
 		section(out,Enhancements.tr("其他物品","Other items"),other);
@@ -428,7 +445,9 @@ public final class RunSeedReport {
 			}
 		}
 	}
-	private static String sourceLabel(String type) {
+	static String sourceLabel(String type) {
+		String special=LootSource.label(type,Enhancements.tr("中","en").equals("中"));
+		if (!special.isEmpty()) return "["+special+"]";
 		switch(type) {
 			case "GHOST": return Enhancements.tr("[幽灵奖励]","[Ghost reward]");
 			case "WANDMAKER": return Enhancements.tr("[老杖匠奖励]","[Wandmaker reward]");
@@ -438,10 +457,7 @@ public final class RunSeedReport {
 			case "FIRE": return Enhancements.tr("[献祭奖励]","[Sacrifice reward]");
 			case "CHEST": return Enhancements.tr("[宝箱]","[Chest]");
 			case "LOCKED_CHEST": return Enhancements.tr("[上锁宝箱]","[Locked chest]");
-			case "CRYSTAL_CHEST": return Enhancements.tr("[水晶宝箱]","[Crystal chest]");
-			case "MIMIC": return Enhancements.tr("[宝箱怪]","[Mimic]");
 			case "STATUE": return Enhancements.tr("[雕像]","[Statue]");
-			case "FOR_SALE": return Enhancements.tr("[商店]","[Shop]");
 			case "TOMB": return Enhancements.tr("[墓碑]","[Tomb]");
 			case "SKELETON": return Enhancements.tr("[骸骨]","[Skeleton]");
 			case "REMAINS": return Enhancements.tr("[遗骸]","[Remains]");

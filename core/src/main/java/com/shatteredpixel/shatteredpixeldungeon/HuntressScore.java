@@ -49,6 +49,9 @@ final class HuntressScore {
 	private boolean sharp, haste, arcana, furor, acid, blast, regrowth;
 	private final ArrayList<Integer> enchanted = new ArrayList<>();
 	private int depthPenalty, diversity;
+	private final ArrayList<String> conditionalPicks=new ArrayList<>();
+	private String chestAdvice="";
+	private int[] purifyStock;
 	private String combo;
 	private String wandChoice;
 	private final int[] quality = new int[4];
@@ -86,6 +89,7 @@ final class HuntressScore {
 		StringBuilder s = new StringBuilder();
 		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(TOTAL_MIN);
 		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
+		if (!chestAdvice.isEmpty()) s.append(chestAdvice);
 		if (hasHealthWell()) {
 			s.append(zh ? "\n_饮泉回血，恢复饱食度_" : "\n_Health wells · drink for health and satiety_");
 			for (int i=0;i<wells.size();i++) {
@@ -94,6 +98,12 @@ final class HuntressScore {
 				else s.append(zh ? " · 受伤或饥饿时饮用" : " · Drink when hurt or hungry");
 			}
 			if (needsMisc) s.append(zh ? "\n双戒需空出杂物栏。" : "\nTwo rings require the misc slot.");
+		}
+		if (purifyStock!=null) {
+			String shops="";
+			for (int f=1;f<=LAST;f++) if (purifyStock[LAST+f]>0)
+				shops+=" F"+f+"×"+purifyStock[LAST+f];
+			if (!shops.isEmpty()) s.append(zh ? "\n商店祛邪卷（需金币）" : "\nShop cleanse scrolls (need gold)").append(shops);
 		}
 		if (!cleanses.isEmpty()) {
 			s.append(zh ? "\n_祛邪卷分配_" : "\n_Cleanse plan_");
@@ -123,11 +133,12 @@ final class HuntressScore {
 		}
 		if (wandChoice!=null && s.indexOf(wandChoice)<0) s.append("\n").append(wandChoice);
 		for (String held:stashed) if (s.indexOf(held)<0) s.append("\n").append(held);
-		if (diversity>0) s.append(zh ? "\n戒指＋法杖 +" : "\nRing & wand +").append(diversity);
+		for (String pick:conditionalPicks) if (s.indexOf(pick)<0) s.append("\n").append(pick);
+		if (diversity>0) s.append(zh ? "\n13层内优选戒指＋法杖 +" : "\nPreferred ring & wand by F13 +").append(diversity);
 
-		if (depthPenalty>0) s.append(zh ? "\n8层缺" : "\nF8 missing ")
+		if (depthPenalty>0) s.append(zh ? "\n8层内缺优选" : "\nBy F8 missing preferred ")
 				.append(!ringBy8 ? (zh ? "戒指" : "ring ") : "")
-				.append(!wandBy8 ? (zh ? "法杖" : "wand") : "").append(" -").append(depthPenalty);
+				.append(!wandBy8 ? (zh ? (ringBy8 ? "法杖" : "、法杖") : "wand") : "").append(" -").append(depthPenalty);
 		if (combo!=null) s.append("\n").append(combo).append(" +").append(comboPoints);
 		if (reforge>0) s.append(zh ? "\n重铸潜力 +2" : "\nReforge potential +2");
 		if (surplus>0) s.append(zh ? "\n冗余装备 -" : "\nSurplus -").append(surplus);
@@ -152,6 +163,41 @@ final class HuntressScore {
 
 	static HuntressScore through(String[][] floors,int mask,boolean zh,int last,EliteProfile profile) {
 		if (last!=SEWERS && last!=PRISON && last!=CAVES && last!=LAST) throw new IllegalArgumentException("Invalid checkpoint");
+		return chooseChests(floors,mask,zh,last,profile,1);
+	}
+
+	// CrystalVaultRoom puts one prize in each chest and supplies one key.
+	// A CrystalMimic is a separate combat reward. Branch before all scoring,
+	// including synergies, scroll assignments and quest recommendations.
+	private static HuntressScore chooseChests(String[][] floors,int mask,boolean zh,int last,EliteProfile profile,int start) {
+		for (int f=start;f<=last;f++) {
+			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
+			int count=0;
+			for (String row:floors[f]) if (row.contains("|CRYSTAL_CHEST|")) count++;
+			if (count<2) continue;
+			String[][] branch=floors.clone();
+			HuntressScore best=null;
+			for (int k=0;k<floors[f].length;k++) {
+				String choice=floors[f][k];
+				if (!choice.contains("|CRYSTAL_CHEST|")) continue;
+				String[] selected=new String[floors[f].length-count+1];
+				int index=0;
+				for (int j=0;j<floors[f].length;j++) {
+					if (j==k || !floors[f][j].contains("|CRYSTAL_CHEST|")) selected[index++]=floors[f][j];
+				}
+				branch[f]=selected;
+				HuntressScore trial=chooseChests(branch,mask,zh,last,profile,f+1);
+				if (best==null || trial.betterThan(best)) {
+					best=trial;
+					if (last==LAST) {
+						String[] item=fields(choice);
+						best.chestAdvice="\nF"+f+(zh ? " 水晶箱二选一 · 计入" : " Crystal choice · counted ")
+								+RunSeedReport.label(item[1])+(Integer.parseInt(item[5])>0 ? " +"+item[5] : "")+best.chestAdvice;
+					}
+				}
+			}
+			return best;
+		}
 		// Collect once, then compare the feasible Ghost x Wandmaker choices.
 		ArrayList<String[]> entries = new ArrayList<>();
 		ArrayList<Integer> depths = new ArrayList<>();
@@ -162,7 +208,8 @@ final class HuntressScore {
 		int[] rewardQuality=new int[2];
 		int[] str = new int[LAST+1];
 		int[] scrolls = new int[LAST+1];
-		int[] purify=new int[LAST+1];
+		// 1..LAST are drops, LAST+1..2*LAST are actual shop stock.
+		int[] purify=new int[2*LAST+1];
 		for (int f=1; f<=last; f++) {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
 			str[f]=f==1 ? 10 : str[f-1];
@@ -183,7 +230,7 @@ final class HuntressScore {
 				boolean cursed=CurseRating.cursed(t);
 				if (cursed && !CurseRating.supported(t)) continue;
 				if (t[1].endsWith(".ScrollOfRemoveCurse")) {
-					purify[f]+=Integer.parseInt(t[4]);
+					purify[t[3].equals("FOR_SALE") ? LAST+f : f]+=Integer.parseInt(t[4]);
 					continue;
 				}
 				if (t[1].endsWith(".ScrollOfUpgrade")) scrolls[f]+=Integer.parseInt(t[4]);
@@ -220,6 +267,7 @@ final class HuntressScore {
 					route.add(depths.get(i),t);
 				}
 				HuntressScore candidate=route.rate(floors,purify);
+				candidate.purifyStock=purify;
 				if (paths[g]==null || candidate.betterThan(paths[g])) paths[g]=candidate;
 				if (best==null || candidate.betterThan(best)) best=candidate;
 			}
@@ -304,19 +352,22 @@ final class HuntressScore {
 		private HuntressScore withScrolls(String[][] floors,int[] purify) {
 			HuntressScore best=evaluate(floors);
 			for (int f=1;f<=LAST;f++) {
-				for (int n=0;n<purify[f];n++) {
+				for (int n=0;n<purify[f]+purify[LAST+f];n++) {
+					int source=n<purify[f] ? f : LAST+f;
 					int chosen=-1;
 					for (int i:cursed) {
 						if (plan[i]!=0) continue;
-						plan[i]=f;
+						plan[i]=source;
 						HuntressScore trial=evaluate(floors);
 						plan[i]=0;
-						if (trial.betterThan(best) || (!best.betterThan(trial) && trial.early()>best.early())) {
+						// A useful wand may round to the same late score after cleansing.
+						if (trial.betterThan(best) || (!best.betterThan(trial) && (trial.early()>best.early()
+								|| (trial.early()==best.early() && trial.stashed.size()<best.stashed.size())))) {
 							chosen=i; best=trial;
 						}
 					}
 					if (chosen<0) break;
-					plan[chosen]=f;
+					plan[chosen]=source;
 				}
 			}
 			for (int i:cursed) if (plan[i]>0) plan[i]=0;
@@ -439,8 +490,8 @@ final class HuntressScore {
 	}
 
 	private static boolean accessible(String source) {
-		// Exclude shops, combat drops, sacrifices, crystal choices and remains.
-		return source.equals("HEAP") || source.equals("CHEST") || source.equals("LOCKED_CHEST")
+		// Include captured stock and mimic loot, never assume a missing reward.
+		return !LootSource.label(source,false).isEmpty() || source.equals("HEAP") || source.equals("CHEST") || source.equals("LOCKED_CHEST")
 				|| source.equals("SKELETON") || source.equals("GHOST") || source.equals("WANDMAKER");
 	}
 
@@ -566,7 +617,7 @@ final class HuntressScore {
 	}
 
 	private void item(int f, String[] t, int[] str, boolean zh,int source) {
-		int cleanse=source<0 ? wells.get(-1-source) : source;
+		int cleanse=source<0 ? wells.get(-1-source) : source>LAST ? source-LAST : source;
 		String name=t[1].substring(t[1].lastIndexOf('.')+1);
 		int plus=Integer.parseInt(t[5]);
 		if (plus<0) return;
@@ -637,6 +688,8 @@ final class HuntressScore {
 		}
 		String display=tier>0 && group==MELEE && detailed ? RunSeedReport.label(t[1]) : (zh ? label : name);
 		String why="F"+f+" "+display+(plus>0 ? " +"+plus : "");
+		String origin=LootSource.label(t[3],zh);
+		if (!origin.isEmpty()) why+=" ["+origin+"]";
 		if (cursed) {
 			String curse=CurseRating.label(t,zh);
 			if (source<0) {
@@ -650,7 +703,8 @@ final class HuntressScore {
 				wornAtWell[w]=wornAtWell[w]==null ? piece : wornAtWell[w]+(zh ? "、" : ", ")+piece;
 				drinkTargets++;
 			} else if (cleanse>0) {
-				String line="F"+cleanse+(zh ? " 祛邪卷 → " : " scroll → ")+why+" · "+curse;
+				String line="F"+cleanse+(source>LAST ? (zh ? " 购买祛邪卷 → " : " buy scroll → ")
+						: (zh ? " 祛邪卷 → " : " scroll → "))+why+" · "+curse;
 				int at=0;
 				while (at<cleanses.size() && scrollFloors.get(at)<=cleanse) at++;
 				scrollFloors.add(at,cleanse);
@@ -668,6 +722,7 @@ final class HuntressScore {
 		if (t[3].equals("GHOST")) why+=zh ? " (幽灵)" : " (Ghost)";
 		if (t[3].equals("WANDMAKER")) why+=zh ? " (杖匠)" : " (Wandmaker)";
 		if (cursed && cleanse==0 && (group==RING || group==WAND)) stashed.add(why);
+		if (detailed && !origin.isEmpty() && (group==RING || group==WAND)) conditionalPicks.add(why);
 		if (investment>target) {
 			target=investment;
 			targetWhy=why+(zh ? "（加分 " : " (points ")+investment+(zh ? "）" : ")");

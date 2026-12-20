@@ -704,11 +704,18 @@ public class GameScene extends PixelScene {
 					break;
 			}
 
+			StringBuilder champions=new StringBuilder();
 			for (Mob mob : Dungeon.level.mobs) {
-				if (!mob.buffs(ChampionEnemy.class).isEmpty()) {
-					GLog.w(Messages.get(ChampionEnemy.class, "warn"));
+				for (ChampionEnemy champion : mob.buffs(ChampionEnemy.class)) {
+					if (Dungeon.daily || Dungeon.dailyReplay) {
+						GLog.w(Messages.get(ChampionEnemy.class, "warn"));
+						break;
+					}
+					if (champions.length()>0) champions.append(" / ");
+					champions.append(champion.name());
 				}
 			}
+			if (champions.length()>0) GLog.w("%s %s", Messages.get(ChampionEnemy.class, "warn"), champions.toString());
 
 			if (Dungeon.hero.buff(AscensionChallenge.class) != null){
 				Dungeon.hero.buff(AscensionChallenge.class).saySwitch();

@@ -51,7 +51,7 @@ public final class EliteReport {
 		b.put("seed",Dungeon.seed);
 		b.put("hero",Dungeon.hero.heroClass.name());
 		b.put("text",text);
-		b.put("well_plan",true);
+		b.put("loot_plan",true);
 		b.put("ghost",score.ghostHint());
 		b.put("pair",score.ghostKey());
 		return b;
@@ -105,18 +105,18 @@ public final class EliteReport {
 	public static String text() {
 		if (!available()) return tr("本局报告不可用。","Report unavailable for this run.");
 		String original=report.getString("text");
-		if (report.getBoolean("well_plan")) return original;
+		if (report.getBoolean("loot_plan")) return original;
 		// Display-only refresh for existing runs. Preserve the accepted snapshot,
 		// attempt number and Ghost decision; never regenerate a missing forecast.
 		try {
 			boolean zh=tr("中","en").equals("中");
 			HuntressScore score=forecast(zh);
-			if (score!=null && score.pass() && score.hasHealthWell()
+			if (score!=null && score.pass()
 					&& score.ghostKey().equals(report.getString("pair"))
 					&& score.ghostHint().equals(report.getString("ghost"))) {
 				return original.substring(0,original.indexOf('\n')+1)
-						+tr("按开局缓存重算，已用的泉水请忽略。\n",
-							"Updated from the initial forecast. Ignore spent wells.\n")+score.explain(zh);
+						+tr("按开局缓存重算，已消耗的资源请忽略。\n",
+							"Updated from the initial forecast. Ignore spent resources.\n")+score.explain(zh);
 			}
 		} catch (RuntimeException ignored) {
 			// Old, incomplete or incompatible data must not hide the original report.

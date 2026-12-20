@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -120,6 +121,9 @@ public final class Enhancements {
 
 	public static String mobInfo(Mob mob) {
 		String original = mob.info();
+		if (mob instanceof Mimic && active(Feature.LOOT)) {
+			original = RunSeedReport.sourceLabel(RunSeedReport.mimicSource((Mimic)mob))+"\n"+original;
+		}
 		if (!active(Feature.ENEMY_STATS)) return original;
 		return original + "\n\n" + tr("生命：", "HP: ") + mob.HP + "/" + mob.HT
 				+ "  " + tr("基础闪避：", "Base evasion: ") + mob.defenseSkill

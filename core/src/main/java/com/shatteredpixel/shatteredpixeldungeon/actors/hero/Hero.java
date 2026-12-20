@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -1740,6 +1742,11 @@ public class Hero extends Char {
 				visible.add(m);
 				if (!visibleEnemies.contains( m )) {
 					newMob = true;
+					if (!Dungeon.daily && !Dungeon.dailyReplay && !InitialSeedPreview.simulating()) {
+						for (ChampionEnemy champion : m.buffs(ChampionEnemy.class)) {
+							GLog.w("%s · %s！", champion.name(), m.name());
+						}
+					}
 				}
 
 				//only do a simple check for mind visioned enemies, better performance
