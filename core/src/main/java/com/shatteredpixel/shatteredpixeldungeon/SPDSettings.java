@@ -45,6 +45,14 @@ public class SPDSettings extends GameSettings {
 		put("enhancement_" + key, value);
 	}
 	
+	public static int eliteMinimum() {
+		return HuntressSearch.clampScore(getInt("elite_minimum_score",HuntressSearch.DEFAULT_SCORE));
+	}
+
+	public static void eliteMinimum(int score) {
+		put("elite_minimum_score",HuntressSearch.clampScore(score));
+	}
+
 	//Version info
 	
 	public static final String KEY_VERSION      = "version";

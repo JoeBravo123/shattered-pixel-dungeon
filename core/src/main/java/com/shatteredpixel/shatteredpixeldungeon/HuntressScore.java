@@ -6,7 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment;
 /** Score a single feasible reward path. Bow forecasts use an isolated RNG scope. */
 final class HuntressScore {
 	static final int SEWERS=3, PRISON=8, CAVES=13, LAST=16;
-	static final int TOTAL_MIN = 105;
+	final int minimum;
 	private static final int ARMOR=0, MELEE=1, RING=2, WAND=3, TOOL=4;
 	private final int[] early = new int[5], prison = new int[5];
 	private final String[] earlyWhy = new String[5], prisonWhy = new String[5];
@@ -59,7 +59,7 @@ final class HuntressScore {
 	private int[] upgrades;
 	private int bowBonus, bowFloor;
 	private String targetWhy;
-	private HuntressScore(int mask,EliteProfile profile) { this.mask=mask; this.profile=profile; }
+	private HuntressScore(int mask,EliteProfile profile,int minimum) { this.minimum=minimum; this.mask=mask; this.profile=profile; }
 	private boolean on(int flag) { return (mask & flag) != 0; }
 
 	int early() { return sum(early) + aid + bowBonus; }
@@ -78,7 +78,7 @@ final class HuntressScore {
 	boolean hasPlate() { return plateId!=0; }
 	boolean strongPair() { return (ring && wand) || combo!=null || (bowPoints>=10 && hasSupport()); }
 	boolean pass() { return complete && gates()==2 && hasSupport() && hasPlate()
-			&& strongPair() && total()>=TOTAL_MIN; }
+			&& strongPair() && total()>=minimum; }
 	private static int sum(int[] scores) {
 		int s=0;
 		for (int n : scores) s+=n;
@@ -87,7 +87,7 @@ final class HuntressScore {
 
 	String explain(boolean zh) {
 		StringBuilder s = new StringBuilder();
-		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(TOTAL_MIN);
+		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(minimum);
 		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
 		if (!chestAdvice.isEmpty()) s.append(chestAdvice);
 		if (hasHealthWell()) {
@@ -158,18 +158,18 @@ final class HuntressScore {
 	}
 
 	static HuntressScore through(String[][] floors, int mask, boolean zh, int last) {
-		return through(floors,mask,zh,last,EliteProfile.selected());
+		return through(floors,mask,zh,last,EliteProfile.selected(),HuntressSearch.minimumScore());
 	}
 
-	static HuntressScore through(String[][] floors,int mask,boolean zh,int last,EliteProfile profile) {
+	static HuntressScore through(String[][] floors,int mask,boolean zh,int last,EliteProfile profile,int minimum) {
 		if (last!=SEWERS && last!=PRISON && last!=CAVES && last!=LAST) throw new IllegalArgumentException("Invalid checkpoint");
-		return chooseChests(floors,mask,zh,last,profile,1);
+		return chooseChests(floors,mask,zh,last,profile,minimum,1);
 	}
 
 	// CrystalVaultRoom puts one prize in each chest and supplies one key.
 	// A CrystalMimic is a separate combat reward. Branch before all scoring,
 	// including synergies, scroll assignments and quest recommendations.
-	private static HuntressScore chooseChests(String[][] floors,int mask,boolean zh,int last,EliteProfile profile,int start) {
+	private static HuntressScore chooseChests(String[][] floors,int mask,boolean zh,int last,EliteProfile profile,int minimum,int start) {
 		for (int f=start;f<=last;f++) {
 			if (floors[f]==null) throw new IllegalArgumentException("Missing floor");
 			int count=0;
@@ -186,7 +186,7 @@ final class HuntressScore {
 					if (j==k || !floors[f][j].contains("|CRYSTAL_CHEST|")) selected[index++]=floors[f][j];
 				}
 				branch[f]=selected;
-				HuntressScore trial=chooseChests(branch,mask,zh,last,profile,f+1);
+				HuntressScore trial=chooseChests(branch,mask,zh,last,profile,minimum,f+1);
 				if (best==null || trial.betterThan(best)) {
 					best=trial;
 					if (last==LAST) {
@@ -258,7 +258,7 @@ final class HuntressScore {
 		}
 		for (int g=0; g<(ghost?2:1); g++) {
 			for (int w=0; w<Math.max(1,makerCount); w++) {
-				Route route=new Route(mask,profile,zh,last,wells,rewardQuality,scrolls,str);
+				Route route=new Route(mask,profile,zh,last,minimum,wells,rewardQuality,scrolls,str);
 				int option=0;
 				for (int i=0;i<entries.size();i++) {
 					String[] t=entries.get(i);
@@ -291,7 +291,7 @@ final class HuntressScore {
 	// At each step take the largest improvement to the whole build. A scroll may
 	// be saved for a later drop, but it cannot be spent twice or borrowed early.
 	private static final class Route {
-		final int mask,last;
+		final int mask,last,minimum;
 		final EliteProfile profile;
 		final boolean zh;
 		final ArrayList<Integer> wells;
@@ -299,8 +299,8 @@ final class HuntressScore {
 		final ArrayList<String[]> items=new ArrayList<>();
 		final ArrayList<Integer> depths=new ArrayList<>(), cursed=new ArrayList<>();
 		int[] plan;
-		Route(int mask,EliteProfile profile,boolean zh,int last,ArrayList<Integer> wells,int[] rewards,int[] upgrades,int[] str) {
-			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.wells=wells;
+		Route(int mask,EliteProfile profile,boolean zh,int last,int minimum,ArrayList<Integer> wells,int[] rewards,int[] upgrades,int[] str) {
+			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.minimum=minimum; this.wells=wells;
 			this.rewardQuality=rewards; this.upgrades=upgrades; this.str=str;
 		}
 		void add(int depth,String[] t) {
@@ -309,7 +309,7 @@ final class HuntressScore {
 			depths.add(depth);
 		}
 		HuntressScore evaluate(String[][] floors) {
-			HuntressScore candidate=new HuntressScore(mask,profile);
+			HuntressScore candidate=new HuntressScore(mask,profile,minimum);
 			candidate.detailed=last==LAST;
 			candidate.rewardQuality=rewardQuality;
 			candidate.upgrades=upgrades;

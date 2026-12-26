@@ -14,13 +14,22 @@ import static com.shatteredpixel.shatteredpixeldungeon.Enhancements.tr;
 public final class HuntressSearch {
 	public interface Start { void open() throws IOException; }
 	private final HeroClass heroClass=GamesInProgress.selectedClass;
+	public static final int MIN_SCORE=80, DEFAULT_SCORE=145, MAX_SCORE=180;
+	public static int clampScore(int value) {
+		return Math.max(MIN_SCORE,Math.min(MAX_SCORE,value));
+	}
+	private final int minimum=SPDSettings.eliteMinimum();
 	private final boolean seededBow;
 	public HuntressSearch(boolean bow) { seededBow=bow && heroClass==HeroClass.HUNTRESS; }
 	static final int MASK = Challenges.CHAMPION_ENEMIES | Challenges.STRONGER_BOSSES
 			| Challenges.NO_FOOD | Challenges.NO_HERBALISM | Challenges.SWARM_INTELLIGENCE | Challenges.DARKNESS;
 	// Only the interlevel worker reads temporary settings. Nothing is written to preferences.
-	private static final ThreadLocal<Boolean> batch = new ThreadLocal<>();
-	static boolean active() { return Boolean.TRUE.equals(batch.get()); }
+	private static final ThreadLocal<Integer> batch = new ThreadLocal<>();
+	static boolean active() { return batch.get()!=null; }
+	static int minimumScore() {
+		Integer frozen=batch.get();
+		return frozen==null ? SPDSettings.eliteMinimum() : frozen;
+	}
 	private volatile int sewerPass, prisonPass, platePass;
 	private final int slot = GamesInProgress.curSlot, mask = MASK;
 	private final boolean zh = tr("中","en").equals("中");
@@ -38,7 +47,7 @@ public final class HuntressSearch {
 	public boolean matched() { return matched; }
 	public String message() { return message; }
 	public String progress() {
-		return (stop ? tr("正在停止","Stopping") : tr("已评估","Evaluated"))+"  "+evaluated;
+		return (stop ? tr("正在停止","Stopping") : tr("已评估","Evaluated"))+"  "+evaluated+"  ·  ≥"+minimum;
 	}
 
 	public int passed(int stage) {
@@ -109,7 +118,7 @@ public final class HuntressSearch {
 
 	public void run(Start start) {
 		int best=0;
-		batch.set(true);
+		batch.set(minimum);
 		try {
 			while (!stop) {
 				if (!empty()) {

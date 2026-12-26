@@ -91,6 +91,63 @@ public class HeroSelectScene extends PixelScene {
 	private RenderedTextBlock heroDesc; //only on landscape
 	private StyledButton startBtn;
 	private RunToggle huntBox, bowBox;
+	private StyledButton scoreButton;
+
+	private String scoreCaption() {
+		return tr("门槛 ", "Min ")+SPDSettings.eliteMinimum();
+	}
+
+	private class ScoreWindow extends Window {
+		private int value=SPDSettings.eliteMinimum();
+		private final RenderedTextBlock number=PixelScene.renderTextBlock(10);
+		private final RedButton[] steps=new RedButton[4];
+		private final int[] deltas={-5,-1,1,5};
+
+		ScoreWindow() {
+			super(140,95);
+			add(number);
+			RenderedTextBlock hint=PixelScene.renderTextBlock(tr("全职业共用，装备要求不变。","All heroes. Gear rules stay the same."),7);
+			hint.setPos((width-hint.width())/2f,20);
+			add(hint);
+			for (int i=0;i<steps.length;i++) {
+				final int delta=deltas[i];
+				steps[i]=new RedButton((delta>0 ? "+" : "")+delta) {
+					@Override protected void onClick() { setScore(value+delta); }
+				};
+				steps[i].setRect(i*36,33,32,20);
+				add(steps[i]);
+			}
+			RedButton reset=new RedButton(tr("默认 ","Default ")+HuntressSearch.DEFAULT_SCORE,8) {
+				@Override protected void onClick() { setScore(HuntressSearch.DEFAULT_SCORE); }
+			};
+			reset.setRect(0,57,140,16);
+			add(reset);
+			RedButton cancel=new RedButton(tr("取消","Cancel")) {
+				@Override protected void onClick() { hide(); }
+			};
+			cancel.setRect(0,77,68,18);
+			add(cancel);
+			RedButton ok=new RedButton(tr("确定","OK")) {
+				@Override protected void onClick() {
+					SPDSettings.eliteMinimum(value);
+					scoreButton.text(scoreCaption());
+					hide();
+				}
+			};
+			ok.setRect(72,77,68,18);
+			add(ok);
+			setScore(value);
+		}
+
+		private void setScore(int next) {
+			value=HuntressSearch.clampScore(next);
+			number.text(tr("搜寻门槛 ≥ ","Min score ≥ ")+value);
+			number.hardlight(Window.TITLE_COLOR);
+			number.setPos((width-number.width())/2f,3);
+			for (int i=0;i<steps.length;i++)
+				steps[i].enable(HuntressSearch.clampScore(value+deltas[i])==value+deltas[i]);
+		}
+	}
 
 	// Programmatic hiding (random hero, manual options) must not change the saved preference.
 	private static class RunToggle extends StyledButton {
@@ -217,7 +274,17 @@ public class HeroSelectScene extends PixelScene {
 			heroBtns.add(button);
 		}
 
-		huntBox = new RunToggle("elite_search",tr("六挑极品搜寻", "6-chal elite"));
+		huntBox = new RunToggle("elite_search",tr("六挑极品搜寻", "6-chal elite")) {
+			@Override protected void onClick() {
+				super.onClick();
+				showHuntBox();
+			}
+		};
+		scoreButton=new StyledButton(Chrome.Type.GREY_BUTTON_TR,scoreCaption(),8) {
+			@Override protected void onClick() { ShatteredPixelDungeon.scene().addToFront(new ScoreWindow()); }
+		};
+		scoreButton.visible=scoreButton.active=false;
+		add(scoreButton);
 		huntBox.visible = huntBox.active = false;
 		add(huntBox);
 		bowBox = new RunToggle("seeded_bow",tr("弓注魔随种子", "Seed bow rolls"));
@@ -435,6 +502,8 @@ public class HeroSelectScene extends PixelScene {
 		boolean bow = eligible && GamesInProgress.selectedClass==HeroClass.HUNTRESS;
 		boolean show = eligible && (Badges.isUnlocked(Badges.Badge.VICTORY) || DeviceCompat.isDebug());
 
+		scoreButton.visible = show && huntBox.checked();
+		scoreButton.active = scoreButton.visible && uiAlpha>0f;
 		huntBox.visible = show;
 		huntBox.active = show && uiAlpha > 0f;
 		bowBox.visible = bow;
@@ -454,6 +523,9 @@ public class HeroSelectScene extends PixelScene {
 			}
 			align(huntBox);
 			align(bowBox);
+			float top=landscape() && bow ? bowBox.top() : huntBox.top();
+			scoreButton.setRect(huntBox.left(),top-21,huntBox.width(),18);
+			align(scoreButton);
 		}
 	}
 
@@ -595,6 +667,8 @@ public class HeroSelectScene extends PixelScene {
 		startBtn.alpha(alpha);
 		huntBox.active = huntBox.visible && alpha != 0;
 		huntBox.alpha(alpha);
+		scoreButton.active = scoreButton.visible && alpha != 0;
+		scoreButton.alpha(alpha);
 		bowBox.active = bowBox.visible && alpha != 0;
 		bowBox.alpha(alpha);
 		btnExit.enable(btnExit.visible && alpha != 0);

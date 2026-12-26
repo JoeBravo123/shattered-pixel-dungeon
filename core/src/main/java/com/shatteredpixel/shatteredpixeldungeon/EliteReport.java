@@ -51,6 +51,7 @@ public final class EliteReport {
 		b.put("seed",Dungeon.seed);
 		b.put("hero",Dungeon.hero.heroClass.name());
 		b.put("text",text);
+		b.put("minimum",score.minimum);
 		b.put("loot_plan",true);
 		b.put("ghost",score.ghostHint());
 		b.put("pair",score.ghostKey());
@@ -99,7 +100,8 @@ public final class EliteReport {
 			floors[d]=f.getStringArray("entries");
 		}
 		return HuntressScore.through(floors,Dungeon.challenges,zh,HuntressScore.LAST,
-				EliteProfile.valueOf(Dungeon.hero.heroClass.name()));
+				EliteProfile.valueOf(Dungeon.hero.heroClass.name()),
+				report!=null && report.contains("minimum") ? report.getInt("minimum") : 105);
 	}
 
 	public static String text() {

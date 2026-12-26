@@ -81,6 +81,8 @@ class Bones {
  static int depth=1; static Item item; static Object heroClass=new Object();
  static class RemainsItem {static Item get(Object o){return new Item();}}
 '''+defer+'static ArrayList<Item> take(){'+get+'throw new AssertionError();}}')
+    settings=(src/'SPDSettings.java').read_text()
+    threshold=settings[settings.index('public static int eliteMinimum()'):settings.index('//Version info')]
     java('Trial','''
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.*;
 import com.watabou.utils.Random;
@@ -89,6 +91,10 @@ import com.watabou.utils.*;
 import static com.watabou.utils.FileUtils.fs;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 class SPDSettings {
+ static Map<String,Integer> saved=new HashMap<>();
+ static int getInt(String key,int fallback){return saved.getOrDefault(key,fallback);}
+ static void put(String key,int n){saved.put(key,n);}
+'''+threshold+'''
  static int mask=441; static String custom="";
  static int challenges(){return HuntressSearch.active()?HuntressSearch.MASK:mask;}
  static String customSeed(){return HuntressSearch.active()?"":custom;}
@@ -175,9 +181,13 @@ public class Trial {
  public static void main(String[] args){
   check("six selected",Challenges.activeChallenges(441)==6 && HuntressSearch.available());
   check("bow alone cannot bypass gear",!score(ring,wand).pass() && score(ring,wand).total()==63);
+  check("fresh minimum 145",SPDSettings.eliteMinimum()==145&&score(good).minimum==145);
+  SPDSettings.eliteMinimum(999);check("upper bound",SPDSettings.eliteMinimum()==180);
+  SPDSettings.eliteMinimum(-1);check("lower bound",SPDSettings.eliteMinimum()==80);
+  SPDSettings.eliteMinimum(105);
   check("full strong loadout",score(good).pass());
   check("correct preset",HuntressSearch.MASK==441);
-  check("new threshold",HuntressScore.TOTAL_MIN==105);
+  check("old threshold configurable",score(good).minimum==105);
   check("low support needs more",!score(pos,pos,pos,leather,shortsword,mail,sword).pass());
   check("late armor cannot carry",score(bad).early()==0&&!score(bad).pass());
   check("no scroll spending",score(plate,item("scrolls.ScrollOfUpgrade",0)).total()==score(bad).total());
@@ -476,6 +486,10 @@ public class Trial {
   f[13]=new String[]{pos,pos,pos,scroll,scroll,scroll,plusPlate};
   HuntressScore at105=HuntressScore.evaluate(f,441,true);
   check("105 accepts",at105.total()==105 && at105.pass());
+  SPDSettings.eliteMinimum(106);
+  check("one point below selected minimum",!HuntressScore.evaluate(f,441,true).pass());
+  check("previous rating frozen",at105.pass()&&at105.explain(true).contains("门槛 105"));
+  SPDSettings.eliteMinimum(105);
   f[13]=new String[]{pos,pos,pos,scroll,scroll,plusPlate};
   HuntressScore at104=HuntressScore.evaluate(f,441,true);
   check("104 rejects",at104.total()==104 && !at104.pass());
@@ -647,6 +661,28 @@ public class Trial {
   check("legacy mimic entries preserve early ring coverage without guessing subtype",
     legacyLoot.contains("宝箱怪·旧记录")&&legacyLoot.contains("8层内缺优选法杖 -5")
     &&!legacyLoot.contains("黄金宝箱怪")&&!legacyLoot.contains("普通宝箱怪"));
+  SPDSettings.eliteMinimum(105);
+  HuntressSearch frozen=reset();
+  SPDSettings.eliteMinimum(180);
+  frozen.run(()->{open(good);frozen.cancel();});
+  check("worker and progress use start setting",frozen.matched()&&frozen.progress().contains("≥105")&&frozen.message().contains("门槛 105"));
+  check("stored report unaffected by new minimum",EliteReport.text().contains("门槛 105")&&HuntressSearch.minimumScore()==180);
+  SPDSettings.saved.clear();
+  for(HeroClass hc2:HeroClass.values()){
+   GamesInProgress.selectedClass=hc2;
+   check(hc2+" defaults to 145",score(good).minimum==145&&new HuntressSearch(false).progress().contains("≥145"));
+  }
+  GamesInProgress.selectedClass=HeroClass.HUNTRESS;
+  BowRolls.start(false);
+  String[] edge145={pos,pos,pos,acid,item("potions.PotionOfHealing",0),item("armor.LeatherArmor",3),shortsword,mail,sword,plate,
+   item("rings.RingOfSharpshooting",2),item("wands.WandOfBlastWave",3)};
+  String[] edge144={pos,pos,pos,acid,healthWell,item("armor.LeatherArmor",2),shortsword,mail,sword,plate,
+   item("rings.RingOfSharpshooting",3),item("wands.WandOfBlastWave",3)};
+  check("default accepts exactly 145",score(edge145).total()==145&&score(edge145).pass());
+  check("default rejects 144",score(edge144).total()==144&&!score(edge144).pass());
+  HuntressSearch defaultRun=reset();
+  defaultRun.run(()->{open(opens==0?edge144:edge145);if(opens>=2)defaultRun.cancel();});
+  check("default search discards 144 then keeps 145",defaultRun.matched()&&Dungeon.deletes==1&&opens==2&&defaultRun.message().contains("门槛 145"));
   System.out.println(count+" checks passed");
  }
 }
