@@ -106,7 +106,7 @@ public class HeroSelectScene extends PixelScene {
 		ScoreWindow() {
 			super(140,95);
 			add(number);
-			RenderedTextBlock hint=PixelScene.renderTextBlock(tr("全职业共用，装备要求不变。","All heroes. Gear rules stay the same."),7);
+			RenderedTextBlock hint=PixelScene.renderTextBlock(tr("前13层需锁链、沙漏或自然之履","F13: Chains, Hourglass or Sandals"),7);
 			hint.setPos((width-hint.width())/2f,20);
 			add(hint);
 			for (int i=0;i<steps.length;i++) {

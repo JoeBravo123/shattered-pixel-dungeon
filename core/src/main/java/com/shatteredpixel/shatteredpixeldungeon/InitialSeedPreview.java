@@ -145,7 +145,7 @@ public final class InitialSeedPreview {
 					if (depth==HuntressScore.SEWERS || depth==HuntressScore.PRISON || depth==HuntressScore.CAVES || depth==HuntressScore.LAST) {
 						HuntressScore rating=HuntressScore.through(checkpoint,challenges,false,depth);
 						int needed=depth==HuntressScore.SEWERS ? 1 : 2;
-						if (rating.gates()<needed || (depth==HuntressScore.CAVES && !rating.hasSupport())
+						if (rating.gates()<needed || (depth==HuntressScore.CAVES && !rating.caveReady())
 								|| (depth==HuntressScore.LAST && !rating.pass())) {
 							cutoff=depth;
 							break;

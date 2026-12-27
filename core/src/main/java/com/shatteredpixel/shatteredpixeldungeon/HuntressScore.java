@@ -74,10 +74,20 @@ final class HuntressScore {
 				+ target + caveBonus + 8*gates() + diversity + reforge
 				+ timing + comboPoints + bowPoints + spare - depthPenalty - surplus);
 	}
+	private String artifact;
+	boolean caveReady() { return hasSupport() && artifact!=null; }
+
+	private static String artifactName(String type,boolean zh) {
+		if (type.endsWith(".artifacts.EtherealChains")) return zh ? "锁链" : "Chains";
+		if (type.endsWith(".artifacts.TimekeepersHourglass")) return zh ? "沙漏" : "Hourglass";
+		if (type.endsWith(".artifacts.SandalsOfNature")) return zh ? "自然之履" : "Sandals of Nature";
+		return null;
+	}
+
 	boolean hasSupport() { return ring || wand; }
 	boolean hasPlate() { return plateId!=0; }
 	boolean strongPair() { return (ring && wand) || combo!=null || (bowPoints>=10 && hasSupport()); }
-	boolean pass() { return complete && gates()==2 && hasSupport() && hasPlate()
+	boolean pass() { return complete && gates()==2 && caveReady() && hasPlate()
 			&& strongPair() && total()>=minimum; }
 	private static int sum(int[] scores) {
 		int s=0;
@@ -88,6 +98,7 @@ final class HuntressScore {
 	String explain(boolean zh) {
 		StringBuilder s = new StringBuilder();
 		s.append(zh ? "总分 " : "Score ").append(total()).append(zh ? "  ·  门槛 " : "  ·  Min ").append(minimum);
+		if (artifact!=null) s.append(zh ? "\n_13层内神器_ " : "\n_Artifact by F13_ ").append(artifact);
 		if (!ghostHint.isEmpty()) s.append("\n\n_").append(ghostHint).append("_\n").append(ghostReason).append("\n");
 		if (!chestAdvice.isEmpty()) s.append(chestAdvice);
 		if (hasHealthWell()) {
@@ -129,7 +140,7 @@ final class HuntressScore {
 		for (int i=RING; i<=TOOL; i++) {
 			String pick=early[i]>=prison[i] ? earlyWhy[i] : prisonWhy[i];
 			if (late[i]>0) pick=lateWhy[i];
-			if (pick!=null) s.append("\n").append(pick);
+			if (pick!=null && !pick.equals(artifact)) s.append("\n").append(pick);
 		}
 		if (wandChoice!=null && s.indexOf(wandChoice)<0) s.append("\n").append(wandChoice);
 		for (String held:stashed) if (s.indexOf(held)<0) s.append("\n").append(held);
@@ -228,7 +239,7 @@ final class HuntressScore {
 				String[] t=fields(line);
 				if (!accessible(t[3])) continue;
 				boolean cursed=CurseRating.cursed(t);
-				if (cursed && !CurseRating.supported(t)) continue;
+				if (cursed && !CurseRating.supported(t) && artifactName(t[1],zh)==null) continue;
 				if (t[1].endsWith(".ScrollOfRemoveCurse")) {
 					purify[t[3].equals("FOR_SALE") ? LAST+f : f]+=Integer.parseInt(t[4]);
 					continue;
@@ -299,11 +310,26 @@ final class HuntressScore {
 		final ArrayList<String[]> items=new ArrayList<>();
 		final ArrayList<Integer> depths=new ArrayList<>(), cursed=new ArrayList<>();
 		int[] plan;
+		String artifact;
+		boolean artifactCursed;
 		Route(int mask,EliteProfile profile,boolean zh,int last,int minimum,ArrayList<Integer> wells,int[] rewards,int[] upgrades,int[] str) {
 			this.mask=mask; this.profile=profile; this.zh=zh; this.last=last; this.minimum=minimum; this.wells=wells;
 			this.rewardQuality=rewards; this.upgrades=upgrades; this.str=str;
 		}
 		void add(int depth,String[] t) {
+			// Only consider the inventory of this particular vault and quest route.
+			String name=depth<=CAVES ? artifactName(t[1],zh) : null;
+			if (name!=null) {
+				boolean locked=CurseRating.cursed(t);
+				if (artifact==null || (artifactCursed && !locked)) {
+					String origin=LootSource.label(t[3],zh);
+					artifact="F"+depth+" "+name+(origin.isEmpty() ? "" : " ["+origin+"]")
+							+(locked ? (zh ? " [需祛邪]" : " [needs cleansing]") : "");
+					artifactCursed=locked;
+				}
+				// Ownership satisfies the gate. Keep the existing utility weights.
+				if (locked || t[1].endsWith(".SandalsOfNature")) return;
+			}
 			if (CurseRating.cursed(t)) cursed.add(items.size());
 			items.add(t);
 			depths.add(depth);
@@ -311,6 +337,7 @@ final class HuntressScore {
 		HuntressScore evaluate(String[][] floors) {
 			HuntressScore candidate=new HuntressScore(mask,profile,minimum);
 			candidate.detailed=last==LAST;
+			candidate.artifact=artifact;
 			candidate.rewardQuality=rewardQuality;
 			candidate.upgrades=upgrades;
 			candidate.wells=wells;
@@ -399,6 +426,7 @@ final class HuntressScore {
 	private boolean betterThan(HuntressScore other) {
 		if (gates()!=other.gates()) return gates()>other.gates();
 		if (pass()!=other.pass()) return pass();
+		if (caveReady()!=other.caveReady()) return caveReady();
 		if (hasSupport()!=other.hasSupport()) return hasSupport();
 		if (hasPlate()!=other.hasPlate()) return hasPlate();
 		if (strongPair()!=other.strongPair()) return strongPair();

@@ -110,7 +110,7 @@ public final class HuntressSearch {
 		// A preview can shorten generation but never authorize deletion by itself.
 		if ((last==HuntressScore.SEWERS && rating.gates()>0)
 				|| (last==HuntressScore.PRISON && rating.gates()>1)
-				|| (last==HuntressScore.CAVES && rating.hasSupport())
+				|| (last==HuntressScore.CAVES && rating.caveReady())
 				|| (!"complete".equals(Dungeon.seedPreviewStatus) && rating.pass()))
 			throw new IOException("First floor differs from forecast");
 		return rating;
@@ -138,7 +138,7 @@ public final class HuntressSearch {
 					checkSave(seed,id);
 					if (score.gates()>=1) sewerPass++;
 					if (score.gates()>=2) prisonPass++;
-					if (score.gates()==2 && score.hasPlate()) platePass++;
+					if (score.gates()==2 && score.caveReady() && score.hasPlate()) platePass++;
 					evaluated=attempt;
 					if (score.pass()) {
 						message=heroClass.title()+" · "+(zh ? "第 "+attempt+" 局入选。首层实测，其余预测。\n"
@@ -148,7 +148,7 @@ public final class HuntressSearch {
 						matched=true;
 						return;
 					}
-					if (score.gates()==2 && score.hasSupport() && score.hasPlate())
+					if (score.gates()==2 && score.caveReady() && score.hasPlate())
 						best=Math.max(best,score.total());
 					// Do not use deleteGame(slot,true): it sweeps all depth files.
 					Dungeon.deleteGame(slot,false);

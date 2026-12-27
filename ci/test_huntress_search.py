@@ -150,7 +150,8 @@ public class Trial {
  static String pos=item("potions.PotionOfStrength",0),plate=item("armor.PlateArmor",3);
  static String leather=item("armor.LeatherArmor",1),shortsword=item("weapon.melee.Shortsword",1);
  static String mail=item("armor.MailArmor",1),sword=item("weapon.melee.Sword",1);
- static String[] good={ring,wand,pos,pos,pos,leather,shortsword,mail,sword,plate},bad={plate};
+ static String sandals=item("artifacts.SandalsOfNature",0);
+ static String[] good={sandals,ring,wand,pos,pos,pos,leather,shortsword,mail,sword,plate},bad={plate};
  static String[] earlyStrong(){return new String[]{pos,pos,pos,item("armor.LeatherArmor",3),item("weapon.melee.Shortsword",3)};}
  static String[][] floors(String... first){
   String[][] f=new String[20][0];f[1]=first;return f;
@@ -257,7 +258,7 @@ public class Trial {
   check("no +0 substitution",score(pos,item("armor.LeatherArmor",0),shortsword,ring,wand).gates()==0);
   check("full sewers only",score(pos,leather,shortsword,ring,wand).gates()==1&&!score(pos,leather,shortsword,ring,wand).pass());
   check("too little str",score(pos,pos,leather,shortsword,mail,sword,ring,wand).gates()==1);
-  check("carry +3",score(pos,leather.replace("|1|false","|3|false"),shortsword.replace("|1|false","|3|false"),ring,wand,plate).pass());
+  check("carry +3",score(sandals,pos,leather.replace("|1|false","|3|false"),shortsword.replace("|1|false","|3|false"),ring,wand,plate).pass());
   check("no carry +2",score(pos,item("armor.LeatherArmor",2),item("weapon.melee.Shortsword",2)).gates()==1);
   f=floors(pos,leather,shortsword);f[6]=new String[]{pos,pos,mail,sword};f[13]=new String[]{pos,pos,pos,scroll,scroll,scroll,scroll,item("armor.PlateArmor",1)};
   HuntressScore p=HuntressScore.evaluate(f,441,true);
@@ -377,7 +378,7 @@ public class Trial {
   f=floors(); f[14]=new String[]{ring,wand};
   check("F14 supplies cannot qualify",!HuntressScore.evaluate(f,441,true).hasSupport());
   String plusPlate=item("armor.PlateArmor",1);
-  String[] strong={pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,ring,wand,acid,scroll,scroll,scroll,scroll};
+  String[] strong={sandals,pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,ring,wand,acid,scroll,scroll,scroll,scroll};
   f=floors(strong);
   f[17]=new String[]{plate};
   check("F17 cannot rescue",!HuntressScore.evaluate(f,441,true).pass());
@@ -395,7 +396,7 @@ public class Trial {
   check("regular locked chest",HuntressScore.evaluate(f,441,true).pass());
   f[16]=new String[0];f[14]=new String[]{plusPlate};
   check("F14 natural plate qualifies",HuntressScore.evaluate(f,441,true).pass());
-  check("mutually exclusive ghost plate",!score(pos,leather,item("weapon.melee.Shortsword",3).replace("HEAP","GHOST"),
+  check("mutually exclusive ghost plate",!score(sandals,pos,leather,item("weapon.melee.Shortsword",3).replace("HEAP","GHOST"),
        plate.replace("HEAP","GHOST"),item("armor.LeatherArmor",3),ring,wand,acid).pass());
   check("one support even if high score",!score(pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,
        item("rings.RingOfSharpshooting",3),plate,item("artifacts.EtherealChains",0),item("weapon.melee.Glaive",3)).pass());
@@ -410,7 +411,7 @@ public class Trial {
    check(hc+" preferred ring",score(fav).early()==25 && score(fav).hasSupport());
    check(hc+" hunter resources",score(lab,energy,scroll).early()==(hc==HeroClass.HUNTRESS?4:0));
    reset();HuntressSearch batch=new HuntressSearch(true);
-   String[] hit={pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,fav,wand,acid,plate};
+   String[] hit={sandals,pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,fav,wand,acid,plate};
    check(hc+" qualifies",score(hit).pass());
    batch.run(()->{open(opens==0?bad:hit);if(opens>=2)batch.cancel();});
    check(hc+" keeps correct class",batch.matched()&&opens==2&&errors==0&&Dungeon.deletes==1&&
@@ -479,7 +480,7 @@ public class Trial {
   check("switch off same vanilla choices and stream",vanilla[0].getClass()==one.getClass()&&vanilla[1].getClass()==two.getClass()
    &&vanilla[2].getClass()==three.getClass()&&Random.Long()==after);
   Random.popGenerator();
-  f=floors(pos,leather,shortsword,scroll);
+  f=floors(sandals,pos,leather,shortsword,scroll);
   f[4]=new String[]{item("rings.RingOfAccuracy",0)};
   f[6]=new String[]{pos,pos,sword,mail,scroll,scroll};
   f[9]=new String[]{wand};
@@ -497,6 +498,7 @@ public class Trial {
   GamesInProgress.selectedClass=HeroClass.HUNTRESS;
   String ghostArmor=leather.replace("HEAP","GHOST"),ghostWeapon=shortsword.replace("HEAP","GHOST");
   f=floors(pos,ring,wand,leather,scroll);
+  f[3]=new String[]{sandals};
   f[2]=new String[]{ghostArmor,ghostWeapon};
   f[6]=new String[]{pos,pos,sword,mail,scroll,scroll};
   f[12]=new String[]{pos,pos,pos,scroll,scroll,scroll,plate};
@@ -550,9 +552,9 @@ public class Trial {
     &&score(pos,bulk).early()>score(pos,hunger).early());
   check("challenge weights",score(pos,annoying).early()<HuntressScore.evaluate(floors(pos,annoying),0,true).early()
     &&score(pos,hunger).early()<HuntressScore.evaluate(floors(pos,hunger),0,true).early());
-  check("untreated gear can pass",score(pos,pos,pos,pos,pos,pos,annoying,bulk,mail,sword,ring,wand,plate,acid,scroll,scroll,scroll).pass());
+  check("untreated gear can pass",score(sandals,pos,pos,pos,pos,pos,pos,annoying,bulk,mail,sword,ring,wand,plate,acid,scroll,scroll,scroll).pass());
   check("no cursed rune or artifact",score(stone.replace("false","true"),item("artifacts.EtherealChains",1).replace("false","true")).early()==0);
-  check("stashed support still qualifies",score(pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,boundWand,boundRing,plate).pass());
+  check("stashed support still qualifies",score(sandals,pos,pos,pos,pos,pos,pos,leather,shortsword,mail,sword,boundWand,boundRing,plate).pass());
   check("both held",score(boundRing,boundWand).explain(true).contains("待祛邪") &&
      score(boundRing,boundWand).strongPair() && score(boundRing,boundWand).total()<score(ring,wand).total());
   check("cleanse at pickup",score(pos,annoying,rc).early()==score(pos,shortsword).early());
@@ -674,15 +676,39 @@ public class Trial {
   }
   GamesInProgress.selectedClass=HeroClass.HUNTRESS;
   BowRolls.start(false);
-  String[] edge145={pos,pos,pos,acid,item("potions.PotionOfHealing",0),item("armor.LeatherArmor",3),shortsword,mail,sword,plate,
+  String[] edge145={sandals,pos,pos,pos,acid,item("potions.PotionOfHealing",0),item("armor.LeatherArmor",3),shortsword,mail,sword,plate,
    item("rings.RingOfSharpshooting",2),item("wands.WandOfBlastWave",3)};
-  String[] edge144={pos,pos,pos,acid,healthWell,item("armor.LeatherArmor",2),shortsword,mail,sword,plate,
+  String[] edge144={sandals,pos,pos,pos,acid,healthWell,item("armor.LeatherArmor",2),shortsword,mail,sword,plate,
    item("rings.RingOfSharpshooting",3),item("wands.WandOfBlastWave",3)};
   check("default accepts exactly 145",score(edge145).total()==145&&score(edge145).pass());
   check("default rejects 144",score(edge144).total()==144&&!score(edge144).pass());
   HuntressSearch defaultRun=reset();
   defaultRun.run(()->{open(opens==0?edge144:edge145);if(opens>=2)defaultRun.cancel();});
   check("default search discards 144 then keeps 145",defaultRun.matched()&&Dungeon.deletes==1&&opens==2&&defaultRun.message().contains("门槛 145"));
+  String[] noArt=java.util.Arrays.copyOfRange(edge145,1,edge145.length);
+  check("145 alone insufficient",score(noArt).total()==145&&!score(noArt).pass());
+  for(String relicItem:new String[]{item("artifacts.EtherealChains",0),item("artifacts.TimekeepersHourglass",0),sandals}){
+   f=floors(noArt);f[13]=new String[]{relicItem};
+   HuntressScore chosen=HuntressScore.evaluate(f,441,true);
+   check("F13 inclusive "+relicItem,HuntressScore.through(f,441,false,13).caveReady()&&chosen.pass()&&chosen.explain(true).contains("13层内神器_ F13"));
+   f[13]=new String[0];f[14]=new String[]{relicItem};
+   check("F14 too late "+relicItem,!HuntressScore.evaluate(f,441,true).pass());
+  }
+  check("unrelated artifact",!score(item("artifacts.HornOfPlenty",0),ring).caveReady());
+  check("cursed relic",score(ring,sandals.replace("false","true")).caveReady()&&score(ring,sandals.replace("false","true")).explain(true).contains("需祛邪"));
+  check("ignore remains",!score(ring,sandals.replace("HEAP","REMAINS")).caveReady());
+  check("one crystal key",!score(boxRing,sandals.replace("HEAP","CRYSTAL_CHEST")).caveReady());
+  check("crystal mimic independent",score(boxRing,sandals.replace("HEAP","CRYSTAL_MIMIC")).caveReady());
+  f=floors(noArt);f[8]=new String[]{haste.replace("HEAP","CRYSTAL_CHEST"),sandals.replace("HEAP","CRYSTAL_CHEST")};
+  check("choose legal relic over surplus ring",HuntressScore.evaluate(f,441,true).pass()&&HuntressScore.through(f,441,false,13).caveReady());
+  for(HeroClass relicHero:HeroClass.values()){
+   GamesInProgress.selectedClass=relicHero;
+   check("artifact rule "+relicHero,!score(ring,wand).caveReady()&&score(wand,sandals).caveReady());
+  }
+  GamesInProgress.selectedClass=HeroClass.HUNTRESS;
+  HuntressSearch artifactRun=reset();
+  artifactRun.run(()->{Dungeon.seedPreviewStatus=opens==0?"hunt:13":"complete";open(opens==0?noArt:edge145);if(opens>=2)artifactRun.cancel();});
+  check("discard missing artifact then keep match",artifactRun.matched()&&errors==0&&opens==2&&Dungeon.deletes==1);
   System.out.println(count+" checks passed");
  }
 }
