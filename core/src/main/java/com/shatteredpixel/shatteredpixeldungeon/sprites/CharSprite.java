@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.effects.DarkBlock;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.EmoIcon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
@@ -571,8 +572,57 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 		}
 	}
 	
+	// The actor publishes coordinates only. Never add a tween to the shared
+	// mob group or sort that group on completion for a purely visual echo.
+	private static final class VaultStep {
+		final int from, to;
+		VaultStep(int from, int to) { this.from = from; this.to = to; }
+	}
+	private volatile VaultStep pendingStep;
+	private VaultStep drawnStep;
+	private CharSprite echo;
+	private PointF echoStart, echoEnd;
+	private float echoAge, echoAlpha;
+
+	public final void queueVaultStep(int from, int to) {
+		pendingStep = new VaultStep(from, to);
+	}
+
+	private void updateVaultStep() {
+		VaultStep step = pendingStep;
+		if (visible || parent == null || !(ch instanceof Mob) || ch.sprite != this) {
+			drawnStep = step;
+			if (echo != null) echo.visible = false;
+			return;
+		}
+		if (step != drawnStep) {
+			drawnStep = step;
+			if (echo == null) {
+				echo = ((Mob)ch).sprite();
+				parent.add(echo);
+			}
+			echo.turnTo(step.from, step.to);
+			echo.play(echo.run);
+			echoStart = DungeonTilemap.raisedTileCenterToWorld(step.from);
+			echoStart.x -= echo.width()/2f;
+			echoStart.y -= echo.height()/2f;
+			echoEnd = echo.worldToCamera(step.to);
+			echoAge = 0;
+			echoAlpha = alpha();
+			echo.visible = true;
+		}
+		if (echo == null || !echo.visible) return;
+		echoAge = Math.min(1f, echoAge + Game.elapsed);
+		float t = moveInterval > 0 ? Math.min(1f, echoAge / moveInterval) : 1f;
+		echo.x = echoStart.x + (echoEnd.x - echoStart.x)*t;
+		echo.y = echoStart.y + (echoEnd.y - echoStart.y)*t;
+		echo.alpha(echoAlpha * (1f - echoAge * echoAge));
+		if (echoAge >= 1f) echo.visible = false;
+	}
+
 	@Override
 	public void update() {
+		if (pendingStep != null) updateVaultStep();
 		if (paused && ch != null && curAnim != null && !curAnim.looped && !finished){
 			listener.onComplete(curAnim);
 			finished = true;
@@ -750,6 +800,11 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	
 	@Override
 	public void kill() {
+		if (echo != null) {
+			echo.killAndErase();
+			echo = null;
+		}
+		pendingStep = drawnStep = null;
 		super.kill();
 		
 		hideEmo();

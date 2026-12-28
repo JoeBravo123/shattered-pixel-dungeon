@@ -92,10 +92,8 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
-import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PathFinder;
@@ -726,9 +724,6 @@ public abstract class Mob extends Char {
 		}
 	}
 
-	CharSprite movementShadow;
-	AlphaTweener shadowFade;
-
 	@Override
 	public void move(int step, boolean travelling) {
 		int from = pos;
@@ -746,36 +741,7 @@ public abstract class Mob extends Char {
 					GameScene.updateFog(pos, 1);
 				}
 			}
-			//if we don't have a shadow, or it was removed from the scene (e.g. from scene reset)
-			if (movementShadow == null || movementShadow.parent == null){
-				movementShadow = sprite();
-				sprite.parent.add(movementShadow);
-			}
-			movementShadow.point(DungeonTilemap.raisedTileCenterToWorld(from));
-			movementShadow.x -= movementShadow.width()/2f;
-			movementShadow.y -= movementShadow.height()/2f;
-			movementShadow.move(from, pos);
-			movementShadow.alpha(sprite.alpha());
-			if (shadowFade == null){
-				shadowFade = new AlphaTweener( movementShadow, 0, 1 ) {
-					@Override
-					protected void updateValues(float progress) {
-						if (sprite.visible){
-							elapsed = progress = 1;
-						}
-						progress = (float)Math.pow(progress, 2); //alpha fades slowly then quickly
-						super.updateValues(progress);
-					}
-
-					@Override
-					protected void onComplete() {
-						shadowFade = null;
-					}
-				};
-				sprite.parent.add(shadowFade);
-			} else {
-				shadowFade.elapsed = 0;
-			}
+			sprite.queueVaultStep(from, pos);
 		}
 	}
 

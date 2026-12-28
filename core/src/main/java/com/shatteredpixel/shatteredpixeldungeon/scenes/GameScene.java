@@ -70,6 +70,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
@@ -783,9 +784,20 @@ public class GameScene extends PixelScene {
 			}
 		}
 
+		String stall = VaultWatch.take();
+		if (stall != null) add(new WndMessage("宝库卡顿记录 / Vault stall\n"+stall));
+
 	}
 	
+	private VaultWatch vaultWatch;
+
+	private void stopVaultWatch() {
+		if (vaultWatch != null) vaultWatch.close();
+		vaultWatch = null;
+	}
+
 	public void destroy() {
+		stopVaultWatch();
 		
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!waitForActorThread( 4500, true )){
@@ -827,6 +839,7 @@ public class GameScene extends PixelScene {
 	
 	@Override
 	public synchronized void onPause() {
+		stopVaultWatch();
 		try {
 			if (!Dungeon.hero.ready) waitForActorThread(500, false);
 			Dungeon.saveAll();
@@ -870,6 +883,14 @@ public class GameScene extends PixelScene {
 
 		if (Dungeon.hero == null || scene == null) {
 			return;
+		}
+
+		if (Dungeon.level instanceof VaultLevel) {
+			if (vaultWatch == null) {
+				vaultWatch = new VaultWatch();
+				vaultWatch.start();
+			}
+			vaultWatch.frame(actorThread);
 		}
 
 		super.update();
