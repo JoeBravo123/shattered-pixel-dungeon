@@ -45,8 +45,7 @@
 	</forceLinkClasses>
 	<frameworks>
 		<framework>UIKit</framework>
-		<framework>GLKit</framework>
-		<framework>OpenGLES</framework>
+		<!-- MetalANGLE supplies libGLESv2 and EGL via its RoboVM descriptor. -->
 		<framework>QuartzCore</framework>
 		<framework>CoreGraphics</framework>
 		<framework>OpenAL</framework>
