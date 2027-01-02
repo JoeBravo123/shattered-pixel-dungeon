@@ -25,8 +25,8 @@ import com.badlogic.gdx.Files;
 import com.badlogic.gdx.backends.iosrobovm.IOSApplication;
 import com.badlogic.gdx.backends.iosrobovm.IOSApplicationConfiguration;
 import com.badlogic.gdx.backends.iosrobovm.IOSPreferences;
-import com.badlogic.gdx.backends.iosrobovm.bindings.metalangle.MGLDrawableColorFormat;
-import com.badlogic.gdx.backends.iosrobovm.bindings.metalangle.MGLDrawableDepthFormat;
+import org.robovm.apple.glkit.GLKViewDrawableColorFormat;
+import org.robovm.apple.glkit.GLKViewDrawableDepthFormat;
 import com.badlogic.gdx.graphics.glutils.HdpiMode;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -93,8 +93,8 @@ public class IOSLauncher extends IOSApplication.Delegate {
 
 		IOSApplicationConfiguration config = new IOSApplicationConfiguration();
 
-		config.colorFormat = MGLDrawableColorFormat.RGBA8888;
-		config.depthFormat = MGLDrawableDepthFormat.None;
+		config.colorFormat = GLKViewDrawableColorFormat.RGBA8888;
+		config.depthFormat = GLKViewDrawableDepthFormat.None;
 		config.hdpiMode = HdpiMode.Pixels;
 
 		config.hideHomeIndicator = true;
