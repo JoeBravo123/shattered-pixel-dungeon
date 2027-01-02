@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndEliteReport;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.TurnHistory;
 import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
@@ -84,7 +85,7 @@ public class InterlevelScene extends PixelScene {
 	private static float fadeTime;
 	
 	public enum Mode {
-		DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, FALL, RESET, NONE
+		DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, FALL, RESET, NONE, UNDO
 	}
 	public static Mode mode;
 	static volatile HuntressSearch hunt;
@@ -137,6 +138,10 @@ public class InterlevelScene extends PixelScene {
 		switch (mode){
 			default:
 				loadingDepth = Dungeon.depth;
+				break;
+			case UNDO:
+				loadingDepth = Dungeon.depth;
+				fadeTime = FAST_FADE;
 				break;
 			case CONTINUE:
 				loadingDepth = GamesInProgress.check(GamesInProgress.curSlot).depth;
@@ -274,7 +279,7 @@ public class InterlevelScene extends PixelScene {
 		im.scale.y = w;
 		add(im);
 
-		String text = Messages.get(Mode.class, mode.name());
+		String text = mode == Mode.UNDO ? Enhancements.tr("撤回行动", "Undo") : Messages.get(Mode.class, mode.name());
 		
 		loadingText = PixelScene.renderTextBlock( text, 9 );
 		loadingText.setPos(
@@ -469,6 +474,12 @@ public class InterlevelScene extends PixelScene {
 							case ASCEND:
 								ascend();
 								break;
+							case UNDO:
+								Mob.clearHeldAllies();
+								GameLog.wipe();
+								if (!TurnHistory.restore()) restore();
+								mode = Mode.CONTINUE;
+								break;
 							case CONTINUE:
 								restore();
 								break;
@@ -533,7 +544,7 @@ public class InterlevelScene extends PixelScene {
 			loadingText.setPos(insets.left + Camera.main.width - insets.right - loadingText.width() - 12, loadingText.top());
 			dots = -1;
 		} else if (mode != Mode.FALL && dots != Math.ceil(waitingTime / ((2*fadeTime)/3f))) {
-			String text = Messages.get(Mode.class, mode.name());
+			String text = mode == Mode.UNDO ? Enhancements.tr("撤回行动", "Undo") : Messages.get(Mode.class, mode.name());
 			dots = (int)Math.ceil(waitingTime / ((2*fadeTime)/3f))%3;
 			switch (dots){
 				case 1: default:

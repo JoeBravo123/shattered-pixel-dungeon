@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.TurnHistory;
 import com.shatteredpixel.shatteredpixeldungeon.InitialSeedPreview;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
@@ -223,7 +224,7 @@ public class Hero extends Char {
 	private int attackSkill = 10;
 	private int defenseSkill = 5;
 
-	public boolean ready = false;
+	public volatile boolean ready = false;
 	public boolean damageInterrupt = true;
 	public HeroAction curAction = null;
 	public HeroAction lastAction = null;
@@ -882,7 +883,7 @@ public class Hero extends Char {
 		
 		boolean actResult;
 		if (curAction == null) {
-			
+			boolean firstTick = Actor.now() == 0;
 			if (resting) {
 				spendConstant( TIME_TO_REST );
 				next();
@@ -891,7 +892,7 @@ public class Hero extends Char {
 			}
 
 			//if we just loaded into a level and have a search buff, make sure to process them
-			if(Actor.now() == 0){
+			if(firstTick){
 				if (buff(Foresight.class) != null){
 					search(false);
 				} else if (buff(TalismanOfForesight.Foresight.class) != null){
@@ -954,6 +955,7 @@ public class Hero extends Char {
 		curAction = null;
 		damageInterrupt = true;
 		waitOrPickup = false;
+		TurnHistory.capture(this);
 		ready = true;
 		canSelfTrample = true;
 

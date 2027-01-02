@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.EliteReport;
 import com.shatteredpixel.shatteredpixeldungeon.Enhancements;
+import com.shatteredpixel.shatteredpixeldungeon.TurnHistory;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -62,6 +63,25 @@ public class WndGame extends Window {
 			}
 		});
 		curBtn.icon(Icons.get(Icons.PREFS));
+
+		if (Dungeon.hero != null && Dungeon.hero.isAlive() && !Dungeon.daily && !Dungeon.dailyReplay) {
+			final String undo = Enhancements.tr("撤回行动", "Undo action");
+			addButton(curBtn = new RedButton(undo) {
+				@Override protected void onClick() {
+					final String[] choices = TurnHistory.options();
+					if (choices.length == 0) return;
+					WndGame.this.hide();
+					GameScene.show(new WndOptions(undo, Enhancements.tr(
+							"选择要回到的状态。仅限本层最近三次操作，后续进度会丢失。",
+							"Choose a recent action on this floor. Later progress will be lost."), choices) {
+						@Override protected void onSelect(int index) {
+							if (index >= 0) TurnHistory.select(index+1);
+						}
+					});
+				}
+			});
+			curBtn.enable(TurnHistory.available() > 0);
+		}
 
 		if (EliteReport.available()) {
 			addButton(curBtn=new RedButton(Enhancements.tr("六挑搜寻报告","Elite run report")) {

@@ -264,8 +264,8 @@ public final class InitialSeedPreview {
 	}
 
 	// If the sidecar cannot be persisted, preserve the already-generated results in the game bundle.
-	static void storeFallback(int slot, Bundle game) {
-		persistPending(slot);
+	static void storeFallback(int slot, Bundle game, boolean checkpoint) {
+		if (!checkpoint) persistPending(slot);
 		if (pendingPersist && memory != null && memorySlot == slot && memoryId == Dungeon.seedPreviewId)
 			game.put("enhancement_seed_preview_fallback", memory);
 	}
