@@ -38,6 +38,25 @@ launchIPadSimulator.dependsOn build
 launchIOSDevice.dependsOn build
 createIPA.dependsOn build
 
+configurations {
+    gdxIosInput { transitive = false }
+    angleIosInput { transitive = false }
+}
+
+// Transform a build-local copy only. Both RoboVM and CI framework staging
+// must see this same JAR, never the upstream flat-lookup binary.
+def boundJar = layout.buildDirectory.file("angle/gdx-platform-${gdxVersion}-natives-ios.jar")
+def bindIosGL = tasks.register("bindIosGL", Exec) {
+    inputs.files(configurations.gdxIosInput, configurations.angleIosInput)
+    inputs.file("bind_gl.py")
+    outputs.file(boundJar)
+    doFirst {
+        commandLine "python3", file("bind_gl.py"), configurations.gdxIosInput.singleFile,
+                configurations.angleIosInput.singleFile, boundJar.get().asFile
+    }
+}
+compileJava.dependsOn bindIosGL
+
 dependencies {
     implementation project(':core')
     implementation project(':services:updates:debugUpdates')
@@ -47,7 +66,9 @@ dependencies {
     implementation "com.mobidevelop.robovm:robovm-rt:$robovmVersion"
     implementation "com.mobidevelop.robovm:robovm-cocoatouch:$robovmVersion"
     implementation "com.badlogicgames.gdx:gdx-backend-robovm-metalangle:$gdxVersion"
-    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-ios"
+    gdxIosInput "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-ios"
+    angleIosInput "com.badlogicgames.gdx:gdx-backend-robovm-metalangle:$gdxVersion"
+    implementation files(boundJar).builtBy(bindIosGL)
     implementation "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-ios"
     implementation "com.badlogicgames.gdx-controllers:gdx-controllers-ios:$gdxControllersVersion"
 }
